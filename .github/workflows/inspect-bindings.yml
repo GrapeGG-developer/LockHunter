@@ -1,0 +1,95 @@
+name: Inspect Bindings (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Android workload (pack with Mono.Android.dll)
+        run: dotnet workload install maui-android
+      - uses: actions/checkout@v4
+      - name: Build and run inspector (outside repo tree: no global.json interference)
+        working-directory: ${{ runner.temp }}
+        shell: pwsh
+        run: |
+          dotnet new console -o inspect -f net10.0 --force
+          dotnet add inspect package System.Reflection.MetadataLoadContext
+          @'
+          using System.Reflection;
+
+          string monoPath = args[0];
+          var paths = new List<string> { monoPath };
+          string refRoot = @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref";
+          foreach (var dir in Directory.GetDirectories(refRoot))
+          {
+              string candidate = Path.Combine(dir, "ref", "net10.0");
+              if (Directory.Exists(candidate))
+                  paths.AddRange(Directory.GetFiles(candidate, "*.dll"));
+          }
+          var ctx = new MetadataLoadContext(new PathAssemblyResolver(paths));
+          Assembly asm = ctx.LoadFromAssemblyPath(monoPath);
+
+          static string Safe(Type? t)
+          {
+              if (t == null) return "<null>";
+              try { return t.FullName ?? t.Name; }
+              catch (Exception ex) { return $"<{t.Name}:{ex.GetType().Name}>"; }
+          }
+
+          void Dump(string fullName)
+          {
+              Console.WriteLine($"TYPE>>> {fullName}");
+              Type? t = asm.GetType(fullName);
+              if (t == null) { Console.WriteLine("  MISSING"); return; }
+              Type? cur = t;
+              int depth = 0;
+              while (cur != null && depth < 6)
+              {
+                  Console.WriteLine($"  [{depth}] {Safe(cur)}");
+                  foreach (var m in cur.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                  {
+                      if (!m.Name.Contains("Authentication"))
+                          continue;
+                      string ps = string.Join(", ", m.GetParameters().Select(p => Safe(p.ParameterType)));
+                      Console.WriteLine($"      {(m.IsVirtual ? "virtual " : "")}{(m.IsAbstract ? "abstract " : "")}{Safe(m.ReturnType)} {m.Name}({ps})");
+                  }
+                  cur = cur.BaseType;
+                  depth++;
+              }
+          }
+
+          Dump("Android.Hardware.Biometrics.BiometricPrompt+AuthenticationCallback");
+          Dump("Android.Hardware.Biometrics.BiometricAuthenticator+AuthenticationCallback");
+          Dump("Android.Hardware.Biometrics.BiometricManager");
+
+          Console.WriteLine("ALL-CALLBACK-TYPES>>>");
+          try
+          {
+              foreach (var t in asm.GetTypes())
+              {
+                  if (t.Name.Contains("AuthenticationCallback") && t.Namespace != null && t.Namespace.Contains("Biomet"))
+                      Console.WriteLine($"  {Safe(t)}");
+              }
+          }
+          catch (ReflectionTypeLoadException ex)
+          {
+              foreach (var t in ex.Types)
+                  if (t != null && t.Name.Contains("AuthenticationCallback"))
+                      Console.WriteLine($"  (partial) {Safe(t)}");
+          }
+
+          Console.WriteLine($"SoftInput Android.Views exists: {asm.GetType("Android.Views.SoftInput") != null}");
+          Console.WriteLine($"SoftInput Android.App exists: {asm.GetType("Android.App.SoftInput") != null}");
+          '@ | Set-Content inspect/Program.cs
+          $mono = Get-ChildItem -Path "C:\Program Files\dotnet\packs" -Recurse -Filter Mono.Android.dll -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "ref.net10.0" } | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $mono) {
+            $mono = Get-ChildItem -Path "C:\Program Files\dotnet\packs" -Recurse -Filter Mono.Android.dll | Select-Object -First 1 -ExpandProperty FullName
+          }
+          Write-Host "MONO-PATH>>> $mono"
+          dotnet run --project inspect -- $mono

@@ -12,6 +12,7 @@ public partial class MainPage : ContentPage
 {
     private readonly RelayPhoneService _relay;
     private readonly IBiometricAuth _biometric;
+    private ZXing.Net.Maui.Controls.CameraBarcodeReaderView? _barcodeView;
 
     public MainPage(RelayPhoneService relay, IBiometricAuth biometric)
     {
@@ -19,6 +20,8 @@ public partial class MainPage : ContentPage
         _relay = relay;
         _biometric = biometric;
 
+        try
+        {
         // Локальное «push»: уведомление о challenge, даже если приложение свёрнуто.
         RelayPhoneService.ChallengeNotifier = () =>
         {
@@ -39,24 +42,54 @@ public partial class MainPage : ContentPage
 
         if (!string.IsNullOrEmpty(PairingStore.SecretBase64))
             StatusLabel.Text = "Есть сохранённая привязка — подключение выполнится автоматически.";
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            try { StatusLabel.Text = $"Ошибка инициализации: {ex.Message}"; } catch { }
+        }
+    }
+
+    /// <summary>Камера создаётся лениво по тапу «Сканировать»: падение ZXing-хендлера тогда не роняет старт приложения.</summary>
+    private ZXing.Net.Maui.Controls.CameraBarcodeReaderView EnsureBarcodeView()
+    {
+        if (_barcodeView == null)
+        {
+            _barcodeView = new ZXing.Net.Maui.Controls.CameraBarcodeReaderView
+            {
+                HeightRequest = 330,
+                IsVisible = false,
+            };
+            _barcodeView.BarcodesDetected += OnBarcodesDetected;
+            MainLayout.Insert(3, _barcodeView); // после заголовков, перед кнопкой скана
+        }
+        return _barcodeView;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_relay.IsConnected) return;
-        string pid = PairingStore.PairingId;
-        string secret = PairingStore.SecretBase64;
-        if (!string.IsNullOrEmpty(pid) && !string.IsNullOrEmpty(secret))
+        try
         {
-            try
+            if (_relay.IsConnected) return;
+            string pid = PairingStore.PairingId;
+            string secret = PairingStore.SecretBase64;
+            if (!string.IsNullOrEmpty(pid) && !string.IsNullOrEmpty(secret))
             {
-                await ConnectInternalAsync(PairingStore.RelayUrl, pid, secret);
+                try
+                {
+                    await ConnectInternalAsync(PairingStore.RelayUrl, pid, secret);
+                }
+                catch (Exception ex)
+                {
+                    StatusLabel.Text = $"Автоподключение не удалось: {ex.Message}";
+                }
             }
-            catch (Exception ex)
-            {
-                StatusLabel.Text = $"Автоподключение не удалось: {ex.Message}";
-            }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            try { StatusLabel.Text = $"Ошибка при старте: {ex.Message}"; } catch { }
         }
     }
 
@@ -68,7 +101,16 @@ public partial class MainPage : ContentPage
             StatusLabel.Text = "Нужен доступ к камере для сканирования QR.";
             return;
         }
-        BarcodeView.IsVisible = true;
+        try
+        {
+            EnsureBarcodeView().IsVisible = true;
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            StatusLabel.Text = $"Камера недоступна: {ex.Message}";
+            return;
+        }
         StatusLabel.Text = "Наведите камеру на QR-код на экране ПК…";
     }
 
@@ -79,7 +121,7 @@ public partial class MainPage : ContentPage
         string text = result.Value ?? string.Empty;
         MainThread.BeginInvokeOnMainThread(async () =>
         {
-            BarcodeView.IsVisible = false;
+            if (_barcodeView != null) _barcodeView.IsVisible = false;
             await HandlePairingTextAsync(text);
         });
     }

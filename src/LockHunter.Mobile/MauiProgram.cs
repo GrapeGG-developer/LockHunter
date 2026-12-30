@@ -9,6 +9,17 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        // Краш-диагностика: падаем — пишем в lockhunter-crash.txt (см. CrashLog).
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex) CrashLog.Write(ex);
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            CrashLog.Write(e.Exception);
+            e.SetObserved();
+        };
+
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>().UseBarcodeReader();

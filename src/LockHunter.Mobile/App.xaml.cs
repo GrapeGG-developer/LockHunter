@@ -29,7 +29,6 @@ public partial class App : Application
                 {
                     Text = $"Ошибка запуска LockHunter:\n\n{ex.GetType().Name}: {ex.Message}\n\nПодробности записаны в lockhunter-crash.txt в папке приложения (Android/data/com.lockhunter.app/files/).",
                     Margin = 24,
-                    LineBreakMode = TextBreakMode.WordWrap,
                     VerticalTextAlignment = TextAlignment.Center,
                 },
             };

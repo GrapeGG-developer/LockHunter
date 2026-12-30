@@ -1,6 +1,7 @@
 using LockHunter.Mobile.Platforms.Android;
 using LockHunter.Mobile.Services;
 using Microsoft.Extensions.Logging;
+using ZXing.Net.Maui.Controls; // UseBarcodeReader: без этого хендлер CameraBarcodeReaderView не зарегистрирован и приложение падает на старте
 
 namespace LockHunter.Mobile;
 
@@ -10,7 +11,7 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
         builder
-            .UseMauiApp<App>();
+            .UseMauiApp<App>().UseBarcodeReader();
 
         // AddDebug убран: в net10 MAUI пакет Microsoft.Extensions.Logging.Debug больше не приходит транзитивно.
 

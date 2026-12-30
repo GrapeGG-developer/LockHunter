@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -30,6 +31,11 @@ public partial class MainWindow : Window
     private ConfigService? _configService;
     private AppConfig Cfg => _configService!.Config;
 
+    /// <summary>v1.2.0.0: блокировка работает ТОЛЬКО с привязанным телефоном —
+    /// чтобы пользователь не закрылся сам, потеряв флешку.</summary>
+    private bool PhonePaired =>
+        !string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64);
+
     private UsbWatcherService? _watcher;
     private TrayService? _tray;
     private readonly RelayClientService _relay = new();
@@ -56,9 +62,6 @@ public partial class MainWindow : Window
         AutoStartCheck.IsChecked = SafeAutoStartEnabled();
         ConfigPathText.Text = _configService.ConfigPath;
         VersionTextBlock.Text = $"LockHunter v{Cfg.AppVersion}";
-        PinStatusText.Text = Cfg.PinHashBase64 != null
-            ? "Аварийный PIN установлен."
-            : "Аварийный PIN не установлен.";
 
         RefreshThemeList();
         UpdateBoundKeyUi();
@@ -77,7 +80,7 @@ public partial class MainWindow : Window
         // --- трей ---
         _tray = new TrayService(
             showWindow: () => Dispatcher.Invoke(ShowMainWindow),
-            lockNow: () => Dispatcher.Invoke(() => LockNow()),
+            lockNow: () => Dispatcher.Invoke(() => LockNow(force: true)),
             exit: () => Dispatcher.Invoke(ExitApp));
 
         Loaded += OnLoaded;
@@ -301,7 +304,8 @@ public partial class MainWindow : Window
         {
             StatusBadgeText.Text = "КЛЮЧ НА МЕСТЕ";
             StatusDetailText.Text = known != null
-                ? $"Носитель {known.DriveLetter}: • VolumeGuid {known.VolumeGuid}. ПК разблокирован."
+                ? $"Носитель {known.DriveLetter}: • VolumeGuid {known.VolumeGuid}. " +
+                  (PhonePaired ? "ПК разблокирован, блокировка активна." : "ПК разблокирован. ВНИМАНИЕ: телефон не привязан — блокировка при вытаскивании отключена до привязки.")
                 : "ПК разблокирован.";
             StatusBadgeBorder.Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x2E, 0x1A));
             StatusBadgeBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
@@ -349,6 +353,7 @@ public partial class MainWindow : Window
     private void OnKeyRemoved(KeyDetectedInfo info)
     {
         Log($"Ключ вынут ({info.DriveLetter}:). Grace {Cfg.GraceSeconds} сек…");
+        PlaySound(Cfg.GetSelectedTheme().AlarmSoundPath);
         UpdateStatusUi();
 
         _graceCts?.Cancel();
@@ -371,24 +376,25 @@ public partial class MainWindow : Window
 
     // ================= блокировка =================
 
-    private void LockNow_Click(object sender, RoutedEventArgs e) => LockNow();
+    private void LockNow_Click(object sender, RoutedEventArgs e) => LockNow(force: true);
 
-    private void LockNow()
+    /// <summary>Реальная блокировка: только флешка или телефон (PIN нет).
+    /// Без привязанного телефона автоблокировка не включается (force — ручной тест из UI/трея).</summary>
+    private void LockNow(bool force = false)
     {
         if (_locked) return;
-        var theme = Cfg.GetSelectedTheme();
-        _lockWindow = new LockWindow(theme, preview: false, pinVerifier: VerifyPin);
-        _lockWindow.UnlockedByPin += () => Dispatcher.Invoke(() =>
+        if (!force && !PhonePaired)
         {
-            _locked = false;
-            _lockWindow = null;
-            _pendingChallenge = null;
-            Log("Разблокировано: аварийный PIN");
+            Log("Блокировка ОТКЛЮЧЕНА: телефон не привязан. Вкладка «Телефон и релей» → создать пару (QR) — тогда блокировка при вытаскивании ключа включится.");
             UpdateStatusUi();
-        });
+            return;
+        }
+        var theme = Cfg.GetSelectedTheme();
+        PlaySound(theme.LockSoundPath);
+        _lockWindow = new LockWindow(theme, preview: false, pinVerifier: null);
         _lockWindow.Show();
         _locked = true;
-        Log($"Экран заблокирован (тема «{theme.Name}»).");
+        Log($"Экран заблокирован (тема «{theme.Name}»). Разблокировка: флешка или телефон.");
         UpdateStatusUi();
         SendUnlockChallengeIfPaired();
     }
@@ -400,27 +406,11 @@ public partial class MainWindow : Window
         _lockWindow = null;
         _locked = false;
         _pendingChallenge = null;
+        PlaySound(Cfg.GetSelectedTheme().UnlockSoundPath);
         Log($"Разблокировано: {reason}");
         UpdateStatusUi();
     }
 
-    private bool VerifyPin(string pin)
-    {
-        if (string.IsNullOrEmpty(Cfg.PinSaltBase64) || string.IsNullOrEmpty(Cfg.PinHashBase64))
-            return false;
-        try
-        {
-            byte[] salt = Convert.FromBase64String(Cfg.PinSaltBase64);
-            byte[] expected = Convert.FromBase64String(Cfg.PinHashBase64);
-            byte[] input = salt.Concat(Encoding.UTF8.GetBytes(pin)).ToArray();
-            byte[] actual = SHA256.HashData(input);
-            bool ok = CryptographicOperations.FixedTimeEquals(actual, expected);
-            CryptographicOperations.ZeroMemory(actual);
-            CryptographicOperations.ZeroMemory(input);
-            return ok;
-        }
-        catch { return false; }
-    }
 
     // ================= прошивка =================
 
@@ -464,6 +454,13 @@ public partial class MainWindow : Window
             ProvisionResultText.Text =
                 $"Готово!\nVolumeGUID: {result.VolumeGuid}\nKeyId: {result.KeyId}\nFingerprint: {result.Fingerprint}";
             Log($"Флешка {letter}: прошита. VolumeGuid={result.VolumeGuid}");
+            ProvisionResultText.Text += "\n\n⚠ Теперь привяжите ТЕЛЕФОН: вкладка «Телефон и релей» → «Создать пару» → отсканировать QR в приложении телефона. Пока телефон не привязан, блокировка ОТКЛЮЧЕНА — случайно не заблочитесь без ключа.";
+            StatusPanel.Visibility = Visibility.Collapsed;
+            ProvisionPanel.Visibility = Visibility.Collapsed;
+            ThemesPanel.Visibility = Visibility.Collapsed;
+            PhonePanel.Visibility = Visibility.Visible;
+            SettingsPanel.Visibility = Visibility.Collapsed;
+            AnimateIn(PhonePanel);
         }
         catch (Exception ex)
         {
@@ -516,6 +513,31 @@ public partial class MainWindow : Window
         ThemeShowDateCheck.IsChecked = t.ShowDate;
         ThemeUseLogoCheck.IsChecked = t.UseLogo;
         ThemeShowKeyStatusCheck.IsChecked = t.ShowKeyStatus;
+        ThemeLogoSizeSlider.Value = t.LogoSize;
+        ThemeLogoOpacitySlider.Value = t.LogoOpacity;
+        ThemeTitleSizeSlider.Value = t.TitleFontSize;
+        ThemeSubtitleSizeSlider.Value = t.SubtitleFontSize;
+        ThemeCustomSizeSlider.Value = t.CustomFontSize;
+        ThemeClockSizeSlider.Value = t.ClockFontSize;
+        ThemeGradientAngleSlider.Value = t.GradientAngle;
+        ThemeImageOpacitySlider.Value = t.ImageOpacity;
+        ThemeOverlayOpacitySlider.Value = t.OverlayOpacity;
+        ThemeTitleColorText.Text = t.TitleColor ?? "";
+        ThemeSubtitleColorText.Text = t.SubtitleColor ?? "";
+        ThemeClockColorText.Text = t.ClockColor ?? "";
+        ThemeAutoColorCheck.IsChecked = t.AutoTextColor;
+        ThemeScanlinesCheck.IsChecked = t.ShowScanlines;
+        ThemeVignetteCheck.IsChecked = t.ShowVignette;
+        ThemePulseCheck.IsChecked = t.LogoPulse;
+        ThemeShineCheck.IsChecked = t.ShineSweep;
+        ThemeGlowCheck.IsChecked = t.TextGlow;
+        ThemeSecondsCheck.IsChecked = t.ClockSeconds;
+        ThemeLockSoundText.Text = t.LockSoundPath ?? "";
+        ThemeUnlockSoundText.Text = t.UnlockSoundPath ?? "";
+        ThemeAlarmSoundText.Text = t.AlarmSoundPath ?? "";
+        ThemeFontCombo.Text = t.FontFamilyName;
+        SelectComboByTag(ThemeLogoStyleCombo, t.LogoStyle.ToString());
+        SelectComboByTag(ThemeImageFitCombo, t.ImageFit.ToString());
 
         string tag = ((int)t.BackgroundType).ToString();
         foreach (ComboBoxItem item in ThemeBgTypeCombo.Items)
@@ -541,6 +563,42 @@ public partial class MainWindow : Window
         t.ShowDate = ThemeShowDateCheck.IsChecked == true;
         t.UseLogo = ThemeUseLogoCheck.IsChecked == true;
         t.ShowKeyStatus = ThemeShowKeyStatusCheck.IsChecked == true;
+        t.LogoSize = ThemeLogoSizeSlider.Value;
+        t.LogoOpacity = ThemeLogoOpacitySlider.Value;
+        t.TitleFontSize = ThemeTitleSizeSlider.Value;
+        t.SubtitleFontSize = ThemeSubtitleSizeSlider.Value;
+        t.CustomFontSize = ThemeCustomSizeSlider.Value;
+        t.ClockFontSize = ThemeClockSizeSlider.Value;
+        t.GradientAngle = ThemeGradientAngleSlider.Value;
+        t.ImageOpacity = ThemeImageOpacitySlider.Value;
+        t.OverlayOpacity = ThemeOverlayOpacitySlider.Value;
+        bool autoColor = ThemeAutoColorCheck.IsChecked == true;
+        t.AutoTextColor = autoColor;
+        t.TitleColor = autoColor ? null : NullIfBlank(ThemeTitleColorText.Text);
+        t.SubtitleColor = autoColor ? null : NullIfBlank(ThemeSubtitleColorText.Text);
+        t.ClockColor = autoColor ? null : NullIfBlank(ThemeClockColorText.Text);
+        t.ShowScanlines = ThemeScanlinesCheck.IsChecked == true;
+        t.ShowVignette = ThemeVignetteCheck.IsChecked == true;
+        t.LogoPulse = ThemePulseCheck.IsChecked == true;
+        t.ShineSweep = ThemeShineCheck.IsChecked == true;
+        t.TextGlow = ThemeGlowCheck.IsChecked == true;
+        t.ClockSeconds = ThemeSecondsCheck.IsChecked == true;
+        t.LockSoundPath = NullIfBlank(ThemeLockSoundText.Text);
+        t.UnlockSoundPath = NullIfBlank(ThemeUnlockSoundText.Text);
+        t.AlarmSoundPath = NullIfBlank(ThemeAlarmSoundText.Text);
+        if (!string.IsNullOrWhiteSpace(ThemeFontCombo.Text)) t.FontFamilyName = ThemeFontCombo.Text.Trim();
+        if (ThemeLogoStyleCombo.SelectedItem is ComboBoxItem ls && int.TryParse(ls.Tag as string, out int lv)) t.LogoStyle = lv;
+        if (ThemeImageFitCombo.SelectedItem is ComboBoxItem fi && int.TryParse(fi.Tag as string, out int fv)) t.ImageFit = fv;
+    }
+
+    private static string? NullIfBlank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
+    {
+        foreach (ComboBoxItem item in combo.Items)
+        {
+            if (item.Tag as string == tag) { combo.SelectedItem = item; break; }
+        }
     }
 
     private static LockTheme CloneTheme(LockTheme t) => new()
@@ -561,6 +619,31 @@ public partial class MainWindow : Window
         ShowKeyStatus = t.ShowKeyStatus,
         TitleFontSize = t.TitleFontSize,
         SubtitleFontSize = t.SubtitleFontSize,
+        GradientAngle = t.GradientAngle,
+        ImageFit = t.ImageFit,
+        ImageOpacity = t.ImageOpacity,
+        OverlayOpacity = t.OverlayOpacity,
+        LogoStyle = t.LogoStyle,
+        LogoSize = t.LogoSize,
+        LogoOpacity = t.LogoOpacity,
+        ClockSeconds = t.ClockSeconds,
+        CustomFontSize = t.CustomFontSize,
+        ClockFontSize = t.ClockFontSize,
+        FontFamilyName = t.FontFamilyName,
+        TitleFontWeight = t.TitleFontWeight,
+        CharacterSpacing = t.CharacterSpacing,
+        TitleColor = t.TitleColor,
+        SubtitleColor = t.SubtitleColor,
+        ClockColor = t.ClockColor,
+        AutoTextColor = t.AutoTextColor,
+        TextGlow = t.TextGlow,
+        ShowScanlines = t.ShowScanlines,
+        ShowVignette = t.ShowVignette,
+        LogoPulse = t.LogoPulse,
+        ShineSweep = t.ShineSweep,
+        LockSoundPath = t.LockSoundPath,
+        UnlockSoundPath = t.UnlockSoundPath,
+        AlarmSoundPath = t.AlarmSoundPath,
         IsBuiltIn = false,
     };
 
@@ -613,6 +696,99 @@ public partial class MainWindow : Window
         Log($"Текущая тема заставки: «{t.Name}».");
     }
 
+    private void ThemeSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (sender is not Slider s) return;
+        var block = FindName(s.Name.Replace("Slider", "Value")) as TextBlock;
+        if (block == null) return;
+        block.Text = s.Name.Contains("Opacity")
+            ? $"{(int)Math.Round(s.Value * 100)}%"
+            : s.Name.Contains("Angle") ? $"{(int)Math.Round(s.Value)}°"
+            : $"{(int)Math.Round(s.Value)}";
+    }
+
+    private System.Windows.Media.MediaPlayer? _soundPlayer;
+
+    private void PlaySound(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try
+        {
+            _soundPlayer?.Close();
+            _soundPlayer = new System.Windows.Media.MediaPlayer();
+            _soundPlayer.Open(new Uri(Path.GetFullPath(path)));
+            _soundPlayer.Play();
+        }
+        catch (Exception ex)
+        {
+            Log($"Звук не сыграл ({path}): {ex.Message}");
+        }
+    }
+
+    private void BrowseSound_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Звуки|*.mp3;*.wav|Все файлы|*.*",
+            Title = "Выберите свой звук",
+        };
+        if (dlg.ShowDialog() != true) return;
+        string tag = (sender as Button)?.Tag?.ToString() ?? "";
+        if (tag == "lock") ThemeLockSoundText.Text = dlg.FileName;
+        else if (tag == "unlock") ThemeUnlockSoundText.Text = dlg.FileName;
+        else if (tag == "alarm") ThemeAlarmSoundText.Text = dlg.FileName;
+    }
+
+    private void TestSound_Click(object sender, RoutedEventArgs e)
+    {
+        string tag = (sender as Button)?.Tag?.ToString() ?? "";
+        string? path = tag == "lock" ? ThemeLockSoundText.Text
+            : tag == "unlock" ? ThemeUnlockSoundText.Text
+            : ThemeAlarmSoundText.Text;
+        if (string.IsNullOrWhiteSpace(path)) { Log("Сначала выберите файл звука."); return; }
+        PlaySound(path);
+    }
+
+    private async void ResetDrive_Click(object sender, RoutedEventArgs e)
+    {
+        if (DriveCombo.SelectedItem is not ComboBoxItem item || item.Tag is not string letter)
+        {
+            MessageBox.Show(this, "Выберите съёмный носитель из списка.", "Сброс флешки",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var confirm = MessageBox.Show(this,
+            $"Флешка {letter}: будет отформатирована в ОБЫЧНУЮ (EXFAT) средствами Windows.\nРазметка Hunter (LHFS) и ключ LOCK.HUNTER будут уничтожены.",
+            "Сброс флешки в обычную", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        ResetBtn.IsEnabled = false;
+        ProvisionResultText.Text = "Идёт сброс флешки в обычную… не вынимайте носитель!";
+        try
+        {
+            await Task.Run(() => ProvisioningService.ResetToNormal(letter));
+            Cfg.VolumeGuid = null;
+            Cfg.KeyId = null;
+            Cfg.PublicKeyFingerprint = null;
+            _configService!.Save();
+            UpdateBoundKeyUi();
+            RefreshDrives();
+            _watcher?.ScanNow();
+            ProvisionResultText.Text = $"Готово: {letter}: — обычная EXFAT флешка, Hunter удалён.\nПривязка телефона сохранена — можно прошить заново.";
+            Log($"Флешка {letter}: сброшена в обычную (EXFAT).");
+        }
+        catch (Exception ex)
+        {
+            ProvisionResultText.Text = $"Ошибка сброса: {ex.Message}";
+            Log($"Сброс флешки не удался: {ex.Message}");
+            MessageBox.Show(this, ex.Message, "Сброс флешки", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            ResetBtn.IsEnabled = true;
+        }
+    }
+
     private void ThemePreview_Click(object sender, RoutedEventArgs e)
     {
         var t = SelectedTheme() ?? Cfg.GetSelectedTheme();
@@ -629,6 +805,12 @@ public partial class MainWindow : Window
         PairingIdValueText.Text = Cfg.PairingId ?? "—";
         PairingCodeValueText.Text = Cfg.PairingCode ?? "—";
         PairingQrText.Text = BuildPairingString();
+        try
+        {
+            string ps = PairingQrText.Text;
+            PairingQrImage.Source = ps.StartsWith("lockhunter://") ? QrCodeImage.Build(ps) : null;
+        }
+        catch { PairingQrImage.Source = null; }
     }
 
     private string BuildPairingString()
@@ -813,32 +995,6 @@ public partial class MainWindow : Window
         _configService.Save();
     }
 
-    private void SetPin_Click(object sender, RoutedEventArgs e)
-    {
-        string pin = PinNewBox.Password;
-        string confirm = PinConfirmBox.Password;
-        if (pin.Length < 4)
-        {
-            PinStatusText.Text = "PIN должен быть не короче 4 символов.";
-            return;
-        }
-        if (pin != confirm)
-        {
-            PinStatusText.Text = "PIN и подтверждение не совпадают.";
-            return;
-        }
-
-        byte[] salt = RandomNumberGenerator.GetBytes(16);
-        byte[] hash = SHA256.HashData(salt.Concat(Encoding.UTF8.GetBytes(pin)).ToArray());
-        Cfg.PinSaltBase64 = Convert.ToBase64String(salt);
-        Cfg.PinHashBase64 = Convert.ToBase64String(hash);
-        _configService!.Save();
-
-        PinNewBox.Clear();
-        PinConfirmBox.Clear();
-        PinStatusText.Text = "Аварийный PIN установлен.";
-        Log("Аварийный PIN установлен.");
-    }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {

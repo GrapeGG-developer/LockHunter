@@ -31,7 +31,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.1.0.0" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.2.0.0" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>
@@ -78,6 +78,7 @@
                 <TextBox x:Name="DeviceNameText" Style="{StaticResource DarkTextBox}" Width="360" HorizontalAlignment="Left" Text="Мой компьютер" />
                 <Button x:Name="ProvisionBtn" Content="Прошить флешку: формат + LOCK.HUNTER" Style="{StaticResource AccentButton}"
                         HorizontalAlignment="Left" Margin="4,14,4,4" Click="Provision_Click" />
+                <Button x:Name="ResetBtn" Content="Сбросить флешку в обычную (FAT/EXFAT, удалить Hunter)" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Margin="4,4,4,4" Click="ResetDrive_Click" />
                 <TextBlock x:Name="ProvisionResultText" Style="{StaticResource ValueText}" FontFamily="Consolas" FontSize="12" />
                 <TextBlock Text="Требуются права администратора (raw-доступ к тому). Приложение уже запускается elevated по манифесту. Не вынимайте флешку во время прошивки."
                            Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="4,10,4,0" />
@@ -123,12 +124,103 @@
                         <TextBlock Text="Заголовок / подзаголовок / свой текст" Style="{StaticResource LabelText}" />
                         <TextBox x:Name="ThemeTitleText" Style="{StaticResource DarkTextBox}" Text="LockHunter" />
                         <TextBox x:Name="ThemeSubtitleText" Style="{StaticResource DarkTextBox}" Text="Компьютер заблокирован" />
-                        <TextBox x:Name="ThemeCustomText" Style="{StaticResource DarkTextBox}" />
+                        <TextBox x:Name="ThemeCustomText" Style="{StaticResource DarkTextBox}" Height="72" AcceptsReturn="True" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <CheckBox x:Name="ThemeShowClockCheck" Content="Часы" Style="{StaticResource DarkCheckBox}" IsChecked="True" />
                             <CheckBox x:Name="ThemeShowDateCheck" Content="Дата" Style="{StaticResource DarkCheckBox}" IsChecked="True" />
                             <CheckBox x:Name="ThemeUseLogoCheck" Content="Логотип" Style="{StaticResource DarkCheckBox}" IsChecked="True" />
                             <CheckBox x:Name="ThemeShowKeyStatusCheck" Content="Статус ключа" Style="{StaticResource DarkCheckBox}" IsChecked="True" />
+                        </StackPanel>
+
+                        <!-- ===== v1.2.0.0: максимальная кастомизация ===== -->
+                        <TextBlock Text="Стиль логотипа / размер / прозрачность" Style="{StaticResource LabelText}" />
+                        <ComboBox x:Name="ThemeLogoStyleCombo" Height="34" VerticalContentAlignment="Center">
+                            <ComboBoxItem Content="Значок (флешка + замок)" Tag="0" />
+                            <ComboBoxItem Content="Флешка с надписью" Tag="1" />
+                        </ComboBox>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeLogoSizeSlider" Width="220" Minimum="80" Maximum="700" Value="340" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeLogoSizeValue" Style="{StaticResource ValueText}" Text="340" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeLogoOpacitySlider" Width="220" Minimum="0.2" Maximum="1" Value="1" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeLogoOpacityValue" Style="{StaticResource ValueText}" Text="100%" />
+                        </StackPanel>
+                        <TextBlock Text="Шрифт заголовка / размер заголовка-подзаголовка-своего текста-часов" Style="{StaticResource LabelText}" />
+                        <ComboBox x:Name="ThemeFontCombo" IsEditable="True" Height="34" VerticalContentAlignment="Center">
+                            <ComboBoxItem Content="Segoe UI" />
+                            <ComboBoxItem Content="Arial" />
+                            <ComboBoxItem Content="Verdana" />
+                            <ComboBoxItem Content="Georgia" />
+                            <ComboBoxItem Content="Consolas" />
+                            <ComboBoxItem Content="Impact" />
+                            <ComboBoxItem Content="Times New Roman" />
+                        </ComboBox>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeTitleSizeSlider" Width="220" Minimum="24" Maximum="170" Value="64" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeTitleSizeValue" Style="{StaticResource ValueText}" Text="64" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeSubtitleSizeSlider" Width="220" Minimum="12" Maximum="48" Value="20" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeSubtitleSizeValue" Style="{StaticResource ValueText}" Text="20" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeCustomSizeSlider" Width="220" Minimum="10" Maximum="44" Value="16" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeCustomSizeValue" Style="{StaticResource ValueText}" Text="16" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeClockSizeSlider" Width="220" Minimum="40" Maximum="230" Value="110" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeClockSizeValue" Style="{StaticResource ValueText}" Text="110" />
+                        </StackPanel>
+                        <TextBlock Text="Цвета текста (#hex, пусто = авто)" Style="{StaticResource LabelText}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="ThemeTitleColorText" Style="{StaticResource DarkTextBox}" Width="150" />
+                            <TextBox x:Name="ThemeSubtitleColorText" Style="{StaticResource DarkTextBox}" Width="150" />
+                            <TextBox x:Name="ThemeClockColorText" Style="{StaticResource DarkTextBox}" Width="150" />
+                        </StackPanel>
+                        <CheckBox x:Name="ThemeAutoColorCheck" Content="Авто-цвет текста по фону (игнорировать поля выше)" Style="{StaticResource DarkCheckBox}" IsChecked="True" />
+                        <TextBlock Text="Угол градиента / вписать картинку / прозрачность картинки / затемнение" Style="{StaticResource LabelText}" />
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeGradientAngleSlider" Width="220" Minimum="0" Maximum="360" Value="45" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeGradientAngleValue" Style="{StaticResource ValueText}" Text="45°" />
+                        </StackPanel>
+                        <ComboBox x:Name="ThemeImageFitCombo" Height="34" VerticalContentAlignment="Center">
+                            <ComboBoxItem Content="Заполнить экран" Tag="0" />
+                            <ComboBoxItem Content="Вписать целиком" Tag="1" />
+                            <ComboBoxItem Content="Растянуть" Tag="2" />
+                        </ComboBox>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeImageOpacitySlider" Width="220" Minimum="0.15" Maximum="1" Value="1" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeImageOpacityValue" Style="{StaticResource ValueText}" Text="100%" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Slider x:Name="ThemeOverlayOpacitySlider" Width="220" Minimum="0" Maximum="0.85" Value="0" ValueChanged="ThemeSlider_Changed" />
+                            <TextBlock x:Name="ThemeOverlayOpacityValue" Style="{StaticResource ValueText}" Text="0%" />
+                        </StackPanel>
+                        <TextBlock Text="Эффекты" Style="{StaticResource LabelText}" />
+                        <StackPanel>
+                            <CheckBox x:Name="ThemeScanlinesCheck" Content="Сканлайны (CRT-решётка)" Style="{StaticResource DarkCheckBox}" />
+                            <CheckBox x:Name="ThemeVignetteCheck" Content="Виньетка (затемнение краёв)" Style="{StaticResource DarkCheckBox}" />
+                            <CheckBox x:Name="ThemePulseCheck" Content="Пульсация логотипа" Style="{StaticResource DarkCheckBox}" IsChecked="True" />
+                            <CheckBox x:Name="ThemeShineCheck" Content="Бегущий блик по экрану" Style="{StaticResource DarkCheckBox}" />
+                            <CheckBox x:Name="ThemeGlowCheck" Content="Неоновое свечение заголовка" Style="{StaticResource DarkCheckBox}" />
+                            <CheckBox x:Name="ThemeSecondsCheck" Content="Часы с секундами" Style="{StaticResource DarkCheckBox}" />
+                        </StackPanel>
+                        <TextBlock Text="Свои звуки: блокировка / разблокировка / тревога при вытаскивании (mp3/wav)" Style="{StaticResource LabelText}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="ThemeLockSoundText" Style="{StaticResource DarkTextBox}" Width="330" />
+                            <Button Content="Файл" Style="{StaticResource DarkButton}" Tag="lock" Click="BrowseSound_Click" />
+                            <Button Content="▶" Style="{StaticResource DarkButton}" Tag="lock" Click="TestSound_Click" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="ThemeUnlockSoundText" Style="{StaticResource DarkTextBox}" Width="330" />
+                            <Button Content="Файл" Style="{StaticResource DarkButton}" Tag="unlock" Click="BrowseSound_Click" />
+                            <Button Content="▶" Style="{StaticResource DarkButton}" Tag="unlock" Click="TestSound_Click" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="ThemeAlarmSoundText" Style="{StaticResource DarkTextBox}" Width="330" />
+                            <Button Content="Файл" Style="{StaticResource DarkButton}" Tag="alarm" Click="BrowseSound_Click" />
+                            <Button Content="▶" Style="{StaticResource DarkButton}" Tag="alarm" Click="TestSound_Click" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Content="Сохранить тему" Style="{StaticResource DarkButton}" Click="ThemeSave_Click" />
@@ -155,6 +247,10 @@
                     <TextBlock x:Name="PairingCodeValueText" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" Margin="4" Text="—" />
                     <TextBlock Text="Строка привязки (QR/копипаста в приложение телефона)" Style="{StaticResource LabelText}" />
                     <TextBox x:Name="PairingQrText" Style="{StaticResource DarkTextBox}" IsReadOnly="True" Height="64" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="Consolas" FontSize="12" />
+                    <TextBlock Text="QR-код привязки — отсканируйте камерой телефона в приложении LockHunter (только QR, без ручного ввода)" Style="{StaticResource LabelText}" />
+                    <Border Background="White" CornerRadius="10" Padding="10" HorizontalAlignment="Left" Margin="4">
+                        <Image x:Name="PairingQrImage" Width="230" Height="230" Stretch="Uniform" />
+                    </Border>
                     <Button Content="Отправить challenge телефону (тест аварийной разблокировки)" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Click="SendChallenge_Click" />
                     <TextBlock Margin="4,12,4,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                                Text="Как это работает: релей встроен прямо в LockHunter (порт 8080, адрес выше). Телефон в той же Wi-Fi сети вводит этот адрес, pairing ID + код и секрет из строки привязки, подтверждает отпечатком — ПК разблокируется по совпадению challenge (5 минут). Внешние серверы больше не нужны. При первом запуске Windows спросит доступ в частной сети — разрешите." />
@@ -171,13 +267,7 @@
                         <Slider x:Name="GraceSlider" Width="260" Minimum="0" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Value="2" ValueChanged="GraceSlider_ValueChanged" />
                         <TextBlock x:Name="GraceValueText" Style="{StaticResource ValueText}" Text="2 сек" />
                     </StackPanel>
-                    <TextBlock Text="Аварийный PIN (fallback-разблокировка без телефона)" Style="{StaticResource LabelText}" />
-                    <StackPanel Orientation="Horizontal">
-                        <PasswordBox x:Name="PinNewBox" Style="{StaticResource DarkPasswordBox}" Width="170" />
-                        <PasswordBox x:Name="PinConfirmBox" Style="{StaticResource DarkPasswordBox}" Width="170" />
-                        <Button Content="Установить PIN" Style="{StaticResource DarkButton}" Click="SetPin_Click" />
-                    </StackPanel>
-                    <TextBlock x:Name="PinStatusText" Style="{StaticResource ValueText}" />
+                    <TextBlock Text="Разблокировка — ТОЛЬКО прошитой флешкой или телефоном. PIN отключён (v1.2.0.0): чтобы случайно не закрыться без телефона и ключа, блокировка вообще не включится, пока телефон не привязан." Style="{StaticResource ValueText}" Foreground="{StaticResource MutedBrush}" />
                     <Button Content="Проверить обновления (GitHub Releases)" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Margin="4,14,4,4" Click="CheckUpdates_Click" />
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource ValueText}" TextWrapping="Wrap" />
                     <TextBlock Text="Файл конфигурации" Style="{StaticResource LabelText}" />

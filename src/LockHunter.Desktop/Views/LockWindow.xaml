@@ -9,16 +9,46 @@
         ShowInTaskbar="False"
         Background="#0B0E12">
     <Grid x:Name="RootGrid" Background="#0B0E12">
-        <!-- Логотип LockHunter сверху по центру -->
-        <Image x:Name="LogoImage" Width="560" Height="350" Stretch="Uniform"
-               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,36,0,0"
-               Source="pack://application:,,,/Assets/logo-transparent.png" />
+        <!-- Фон темы (солид/градиент/картинка) -->
+        <Border x:Name="BgLayer" Background="#0B0E12" />
+        <!-- Затемнение поверх фона -->
+        <Border x:Name="OverlayLayer" Background="Black" Opacity="0" IsHitTestVisible="False" />
+        <!-- Бегущий блик -->
+        <Canvas x:Name="ShineCanvas" Visibility="Collapsed" IsHitTestVisible="False">
+            <Rectangle Width="170" Height="4000" Canvas.Top="-200" Opacity="0.13">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="Transparent" Offset="0" />
+                        <GradientStop Color="#FFFFFF" Offset="0.5" />
+                        <GradientStop Color="Transparent" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Canvas>
+        <!-- Сканлайны -->
+        <Border x:Name="ScanlinesLayer" Visibility="Collapsed" IsHitTestVisible="False" />
+        <!-- Виньетка -->
+        <Border x:Name="VignetteLayer" Visibility="Collapsed" IsHitTestVisible="False">
+            <Border.Background>
+                <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.78" RadiusY="0.78">
+                    <GradientStop Color="Transparent" Offset="0.55" />
+                    <GradientStop Color="#D9000000" Offset="1" />
+                </RadialGradientBrush>
+            </Border.Background>
+        </Border>
 
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="900">
-            <TextBlock x:Name="TitleTextBlock" FontSize="64" FontWeight="Bold" HorizontalAlignment="Center"
-                       Text="LockHunter" Foreground="White" TextAlignment="Center" />
+        <!-- Логотип сверху по центру (значок или флешка — задаётся темой) -->
+        <Image x:Name="LogoImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Top"
+               Margin="0,30,0,0" Source="pack://application:,,,/Assets/appicon-generated.png" />
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1500" Margin="40,0">
+            <!-- ViewBox: длинный заголовок сам вписывается в ширину экрана -->
+            <Viewbox Stretch="Uniform" MaxHeight="210" HorizontalAlignment="Center">
+                <TextBlock x:Name="TitleTextBlock" FontSize="64" FontWeight="Bold" HorizontalAlignment="Center"
+                           Text="LockHunter" Foreground="White" TextAlignment="Center" TextWrapping="NoWrap" />
+            </Viewbox>
             <TextBlock x:Name="SubtitleTextBlock" FontSize="20" HorizontalAlignment="Center" Margin="0,8,0,0"
-                       Text="Компьютер заблокирован" Foreground="White" TextAlignment="Center" />
+                       Text="Компьютер заблокирован" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" />
             <TextBlock x:Name="CustomTextBlock" FontSize="16" HorizontalAlignment="Center" Margin="0,6,0,0"
                        Foreground="{StaticResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" />
             <TextBlock x:Name="ClockTextBlock" FontSize="110" FontWeight="SemiBold" HorizontalAlignment="Center"
@@ -26,11 +56,12 @@
             <TextBlock x:Name="DateTextBlock" FontSize="22" HorizontalAlignment="Center" Foreground="White"
                        TextAlignment="Center" />
             <TextBlock x:Name="KeyStatusTextBlock" FontSize="17" HorizontalAlignment="Center" Margin="0,34,0,0"
-                       Foreground="{StaticResource AmberBrush}" TextAlignment="Center" />
+                       Foreground="{StaticResource AmberBrush}" TextAlignment="Center" TextWrapping="Wrap" />
         </StackPanel>
 
-        <!-- Аварийный PIN (fallback, если телефон/релей недоступны) -->
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,42">
+        <!-- PIN-панель: ТОЛЬКО в предпросмотре. В реальной блокировке разблокировка
+             только флешкой или телефоном (v1.2.0.0). -->
+        <StackPanel x:Name="PinPanelRoot" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,42">
             <TextBlock x:Name="HintTextBlock" FontSize="14" HorizontalAlignment="Center" Margin="0,0,0,10"
                        Foreground="{StaticResource MutedBrush}" TextAlignment="Center"
                        Text="Вставьте ключ LockHunter, разблокируйте с телефона или введите аварийный PIN" />

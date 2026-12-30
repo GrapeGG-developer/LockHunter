@@ -19,6 +19,8 @@ public sealed class RelayPhoneService
 
     public event Action<UnlockChallengePayload>? ChallengeReceived;
     public event Action<string>? Log;
+    /// <summary>Хук локального уведомления при новом challenge (ставит Android-слой).</summary>
+    public static Action? ChallengeNotifier { get; set; }
 
     public async Task ConnectAsync(string relayUrl, string pairingId, byte[] secret)
     {
@@ -47,6 +49,7 @@ public sealed class RelayPhoneService
                 var payload = RelayJson.Deserialize<UnlockChallengePayload>(payloadJson);
                 if (payload == null) return;
                 PendingChallenge = payload;
+                try { ChallengeNotifier?.Invoke(); } catch { }
                 ChallengeReceived?.Invoke(payload);
             }
             catch (Exception ex)

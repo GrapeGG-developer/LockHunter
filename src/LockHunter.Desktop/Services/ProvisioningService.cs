@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using LockHunter.Core.Crypto;
 using LockHunter.Core.Format;
@@ -39,7 +40,7 @@ public static class ProvisioningService
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
         string volumePath = $@"\\.\{driveLetter}:";
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.1.0.0" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.0" };
 
         using var stream = new FileStream(volumePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
         using (var fs = HunterFileSystem.Create(stream, leaveOpen: true))
@@ -51,6 +52,37 @@ public static class ProvisioningService
             return new ProvisionResult(fs.VolumeGuid, key.KeyId,
                 HunterFormat.GetPublicKeyFingerprint(hunter) ?? string.Empty, driveLetter);
         }
+    }
+
+    /// <summary>
+    /// Сброс носителя в обычную флешку: форматирование в EXFAT средствами Windows (format.com).
+    /// Hunter-разметка LHFS уничтожается, носитель снова обычный.
+    /// </summary>
+    public static void ResetToNormal(string driveLetter)
+    {
+        driveLetter = driveLetter.Trim().TrimEnd(':').ToUpperInvariant();
+        var drive = new DriveInfo(driveLetter + ":\\");
+        if (drive.DriveType != DriveType.Removable)
+            throw new InvalidOperationException("Выбран не съёмный носитель.");
+        string systemLetter = Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\').TrimEnd(':');
+        if (driveLetter.Equals(systemLetter, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Нельзя форматировать системный диск!");
+
+        var psi = new ProcessStartInfo("format.com", $"{driveLetter}: /FS:EXFAT /Q /Y")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Не удалось запустить format.com");
+        if (!proc.WaitForExit(180_000))
+        {
+            try { proc.Kill(); } catch { }
+            throw new TimeoutException("Форматирование не завершилось за 3 минуты.");
+        }
+        if (proc.ExitCode != 0)
+            throw new InvalidOperationException($"format.com завершился с кодом {proc.ExitCode}.");
     }
 
     /// <summary>

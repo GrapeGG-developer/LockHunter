@@ -23,7 +23,7 @@ public sealed class AppConfig
     public List<LockTheme> CustomThemes { get; set; } = new();
     public Guid? SelectedThemeId { get; set; }
     public string SelectedThemeName { get; set; } = "Tactical HUD";
-    public string AppVersion { get; set; } = "1.1.0.0";
+    public string AppVersion { get; set; } = "1.2.0.0";
 
     public LockTheme GetSelectedTheme()
     {

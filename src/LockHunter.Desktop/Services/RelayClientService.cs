@@ -1,3 +1,4 @@
+using System.Threading;
 using LockHunter.Core.Protocol;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -7,9 +8,12 @@ namespace LockHunter.Desktop.Services;
 /// SignalR-клиент к собственному релею LockHunter (см. LockHunter.Relay).
 /// Принимает конверты аварийной разблокировки от телефона (payload шифруется
 /// общим секретом пары в PairingEnvelopeCrypto — релей содержимое не видит).
+/// Connect/Disconnect сериализованы семафором: параллельные вызовы при
+/// автоподключении раньше могли оставить висячее/оборванное соединение.
 /// </summary>
 public sealed class RelayClientService : IAsyncDisposable
 {
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private HubConnection? _connection;
 
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
@@ -18,35 +22,44 @@ public sealed class RelayClientService : IAsyncDisposable
 
     public async Task ConnectAsync(string relayUrl, string pairingId, string role = "pc")
     {
-        await DisconnectAsync();
-
-        string hubUrl = relayUrl.TrimEnd('/') + "/hub/lockhunter";
-        _connection = new HubConnectionBuilder()
-            .WithUrl(hubUrl)
-            .WithAutomaticReconnect()
-            .Build();
-
-        _connection.On<string>("ReceiveEnvelope", json =>
+        await _gate.WaitAsync();
+        try
         {
-            try
-            {
-                var env = RelayJson.Deserialize<RelayEnvelope>(json);
-                if (env != null) EnvelopeReceived?.Invoke(env);
-            }
-            catch (Exception ex)
-            {
-                Log?.Invoke($"Релей: битый конверт: {ex.Message}");
-            }
-        });
-        _connection.Closed += ex =>
-        {
-            Log?.Invoke($"Релей: соединение закрыто ({ex?.Message ?? "нормально"})");
-            return Task.CompletedTask;
-        };
+            await DisconnectInternalAsync();
 
-        await _connection.StartAsync();
-        await _connection.InvokeAsync("JoinPairing", pairingId, role);
-        Log?.Invoke($"Релей: подключено к {hubUrl} (pairing {pairingId[..Math.Min(8, pairingId.Length)]}…)");
+            string hubUrl = relayUrl.TrimEnd('/') + "/hub/lockhunter";
+            var connection = new HubConnectionBuilder()
+                .WithUrl(hubUrl)
+                .WithAutomaticReconnect()
+                .Build();
+            _connection = connection;
+
+            connection.On<string>("ReceiveEnvelope", json =>
+            {
+                try
+                {
+                    var env = RelayJson.Deserialize<RelayEnvelope>(json);
+                    if (env != null) EnvelopeReceived?.Invoke(env);
+                }
+                catch (Exception ex)
+                {
+                    Log?.Invoke($"Релей: битый конверт: {ex.Message}");
+                }
+            });
+            connection.Closed += ex =>
+            {
+                Log?.Invoke($"Релей: соединение закрыто ({ex?.Message ?? "нормально"})");
+                return Task.CompletedTask;
+            };
+
+            await connection.StartAsync();
+            await connection.InvokeAsync("JoinPairing", pairingId, role);
+            Log?.Invoke($"Релей: подключено к {hubUrl} (pairing {pairingId[..Math.Min(8, pairingId.Length)]}…)");
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task SendEnvelopeAsync(RelayEnvelope envelope)
@@ -58,6 +71,13 @@ public sealed class RelayClientService : IAsyncDisposable
 
     public async Task DisconnectAsync()
     {
+        await _gate.WaitAsync();
+        try { await DisconnectInternalAsync(); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task DisconnectInternalAsync()
+    {
         if (_connection != null)
         {
             try { await _connection.DisposeAsync(); } catch { /* уже отключён */ }
@@ -65,5 +85,9 @@ public sealed class RelayClientService : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync() => await DisconnectAsync();
+    public async ValueTask DisposeAsync()
+    {
+        _gate.Dispose();
+        await DisconnectAsync();
+    }
 }

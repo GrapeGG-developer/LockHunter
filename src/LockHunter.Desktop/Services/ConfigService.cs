@@ -23,7 +23,7 @@ public sealed class AppConfig
     public List<LockTheme> CustomThemes { get; set; } = new();
     public Guid? SelectedThemeId { get; set; }
     public string SelectedThemeName { get; set; } = "Tactical HUD";
-    public string AppVersion { get; set; } = "1.2.0.0";
+    public string AppVersion { get; set; } = "1.2.0.1";
 
     public LockTheme GetSelectedTheme()
     {
@@ -49,6 +49,8 @@ public sealed class ConfigService
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     public string ConfigPath { get; }
     public AppConfig Config { get; private set; } = new();
+    /// <summary>Ошибка загрузки config.json (если файл был битым) — для лога в UI.</summary>
+    public string? LastLoadError { get; private set; }
 
     public ConfigService()
     {
@@ -69,15 +71,31 @@ public sealed class ConfigService
                 if (loaded != null) Config = loaded;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Битый конфиг не должен ронять приложение: начинаем с дефолтов.
+            // Битый конфиг не должен ронять приложение: сохраняем повреждённый файл
+            // в бэкап (привязка/темы восстановимы вручную) и начинаем с дефолтов.
+            LastLoadError = ex.Message;
+            try
+            {
+                string backup = ConfigPath + ".broken-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".bak";
+                File.Copy(ConfigPath, backup);
+            }
+            catch { /* бэкап не критичен */ }
             Config = new AppConfig();
         }
     }
 
     public void Save()
     {
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(Config, JsonOptions));
+        // Атомарная запись: временный файл + замена со старым бэкапом config.json.bak.
+        // Раньше обрыв записи = битый конфиг = потеря привязки телефона при следующем старте.
+        Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
+        string tmp = ConfigPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(Config, JsonOptions));
+        if (File.Exists(ConfigPath))
+            File.Replace(tmp, ConfigPath, ConfigPath + ".bak");
+        else
+            File.Move(tmp, ConfigPath);
     }
 }

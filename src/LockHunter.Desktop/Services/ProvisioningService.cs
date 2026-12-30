@@ -18,11 +18,16 @@ public static class ProvisioningService
 {
     public const string HunterFileName = "LOCK.HUNTER";
 
-    public static IReadOnlyList<DriveInfo> GetRemovableDrives() =>
-        DriveInfo.GetDrives()
-            .Where(d => d.DriveType == DriveType.Removable && d.IsReady)
-            .OrderBy(d => d.Name)
-            .ToList();
+    public static IReadOnlyList<DriveInfo> GetRemovableDrives()
+    {
+        var list = new List<DriveInfo>();
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            try { if (d.DriveType == DriveType.Removable && d.IsReady) list.Add(d); }
+            catch { /* пустой картридер/отвалившийся носитель не должен ронять список */ }
+        }
+        return list.OrderBy(d => d.Name).ToList();
+    }
 
     /// <summary>
     /// Одна кнопка: форматнуть носитель целиком в LHFS и записать LOCK.HUNTER.
@@ -40,7 +45,7 @@ public static class ProvisioningService
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
         string volumePath = $@"\\.\{driveLetter}:";
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.0" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.1" };
 
         using var stream = new FileStream(volumePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
         using (var fs = HunterFileSystem.Create(stream, leaveOpen: true))

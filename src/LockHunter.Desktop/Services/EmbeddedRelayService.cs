@@ -41,7 +41,7 @@ public sealed class EmbeddedRelayService(int port = 8080) : IAsyncDisposable
         var app = builder.Build();
         app.UseCors();
         app.MapHub<LockHunterHub>("/hub/lockhunter");
-        app.MapGet("/health", () => Results.Ok(new { status = "ok", product = "LockHunter Relay (built-in)", version = "1.1.0.0" }));
+        app.MapGet("/health", () => Results.Ok(new { status = "ok", product = "LockHunter Relay (built-in)", version = "1.2.0.1" }));
         app.MapPost("/api/pairings", (RelayStore store) =>
         {
             var info = store.CreatePairing();
@@ -63,8 +63,16 @@ public sealed class EmbeddedRelayService(int port = 8080) : IAsyncDisposable
         app.MapPost("/api/pairings/{pairingId}/validate", (string pairingId, ValidateRequest req, RelayStore store) =>
             Results.Ok(new { valid = store.ValidateCode(pairingId, req.Code) }));
 
-        _app = app;
-        await app.StartAsync();
+        try
+        {
+            await app.StartAsync();
+            _app = app; // только после успешного старта, иначе IsRunning соврёт, а повторный StartAsync станет no-op
+        }
+        catch
+        {
+            try { await app.DisposeAsync(); } catch { }
+            throw;
+        }
     }
 
     /// <summary>Первый подходящий IPv4 в локальной сети (192.168.* предпочтительнее).</summary>

@@ -20,6 +20,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+      - name: SDK/workload info (global.json пинит band 9.0.3xx)
+        run: |
+          dotnet --info
+          dotnet workload list
       - uses: android-actions/setup-android@v3
         with:
           packages: |

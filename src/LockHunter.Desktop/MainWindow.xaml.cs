@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
+        Cfg.AppVersion = "1.2.0.1"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -85,6 +86,8 @@ public partial class MainWindow : Window
 
         Loaded += OnLoaded;
         Log("LockHunter запущен. Ожидание USB-ключа…");
+        if (_configService!.LastLoadError != null)
+            Log($"ВНИМАНИЕ: config.json был повреждён ({_configService.LastLoadError}); бэкап сохранён рядом (.broken-*.bak), настройки начаты с дефолтов — привязку телефона придётся создать заново.");
     }
 
     // ================= жизненный цикл =================
@@ -101,6 +104,7 @@ public partial class MainWindow : Window
 
         // Встроенный localhost-релей (v1.1.0.0): SignalR-хаб внутри приложения, порт 8080.
         _embeddedRelay = new EmbeddedRelayService(8080);
+        bool paired = !string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64);
         _ = Task.Run(async () =>
         {
             try
@@ -114,26 +118,18 @@ public partial class MainWindow : Window
                         RelayUrlText.Text = _embeddedRelay.LocalUrl;
                     UpdatePairingUi();
                 });
-                if (!string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64))
-                {
-                    try { await ConnectRelayInternal(); }
-                    catch (Exception ex) { Log($"Релей: автоподключение не удалось: {ex.Message}"); }
-                }
             }
             catch (Exception ex)
             {
                 Log($"Встроенный релей не запустился: {ex.Message}");
             }
-        });
 
-        if (!string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64))
-        {
-            _ = Task.Run(async () =>
+            if (paired)
             {
                 try { await ConnectRelayInternal(); }
                 catch (Exception ex) { Log($"Релей: автоподключение не удалось: {ex.Message}"); }
-            });
-        }
+            }
+        });
 
         if (Cfg.LockOnBoot)
         {
@@ -167,6 +163,13 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
+    }
+
+    /// <summary>Второй запуск exe при висящем трее: показать окно, но не поверх активной блокировки.</summary>
+    internal void RequestShowFromSecondInstance()
+    {
+        if (_locked) return;
+        ShowMainWindow();
     }
 
     private void ExitApp()
@@ -229,7 +232,7 @@ public partial class MainWindow : Window
 
     private void Log(string msg)
     {
-        Dispatcher.Invoke(() =>
+        try { Dispatcher.Invoke(() =>
         {
             LogList.Items.Add($"{DateTime.Now:HH:mm:ss}  {msg}");
             while (LogList.Items.Count > 250) LogList.Items.RemoveAt(0);
@@ -238,7 +241,7 @@ public partial class MainWindow : Window
                 LogList.ScrollIntoView(LogList.Items[^1]);
                 LogList.SelectedIndex = LogList.Items.Count - 1;
             }
-        });
+        }); } catch { /* приложение завершается — журнал не обязателен */ }
     }
 
     private static string FormatSize(long bytes)
@@ -251,6 +254,12 @@ public partial class MainWindow : Window
     }
 
     private void RefreshDrives()
+    {
+        try { RefreshDrivesCore(); }
+        catch (Exception ex) { try { Log($"Список носителей не обновился: {ex.Message}"); } catch { } }
+    }
+
+    private void RefreshDrivesCore()
     {
         var drives = ProvisioningService.GetRemovableDrives();
 

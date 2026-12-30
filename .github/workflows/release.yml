@@ -14,11 +14,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-      - name: Публикация win-x64
+      # ВАЖНО: собираем на настоящей Windows и ПАПОЧНОЙ публикацией (не single-file):
+      # кросс-сборка single-file из Linux приводила к SxS-ошибке запуска у пользователей.
+      - name: Публикация Desktop (win-x64, self-contained, папка)
         run: |
-          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSingleFile=true -o publish/Desktop
-          Compress-Archive -Path publish/Desktop/* -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
+          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -o publish/Desktop
+          Compress-Archive -Path publish/Desktop -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
+      - name: Публикация Relay (win-x64, self-contained, папка)
+        run: |
+          dotnet publish src/LockHunter.Relay/LockHunter.Relay.csproj -c Release -r win-x64 --self-contained true -o publish/Relay
+          Compress-Archive -Path publish/Relay -DestinationPath LockHunter.Relay-${{ github.ref_name }}-win-x64.zip
       - name: Создать GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip --title "LockHunter ${{ github.ref_name }}" --generate-notes
+        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip LockHunter.Relay-${{ github.ref_name }}-win-x64.zip --title "LockHunter ${{ github.ref_name }}" --generate-notes

@@ -3,10 +3,9 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
-Write-Host "Публикация Desktop (win-x64, self-contained)…"
+Write-Host "Публикация Desktop (win-x64, self-contained, папка — не single-file: иначе SxS-ошибки)…"
 dotnet publish "$root\src\LockHunter.Desktop\LockHunter.Desktop.csproj" `
     -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSingleFile=true `
     -o "$root\publish\Desktop"
 
 if (Test-Path "$root\installer\LockHunter.iss") {

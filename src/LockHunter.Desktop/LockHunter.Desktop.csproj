@@ -9,7 +9,6 @@
     <AssemblyName>LockHunter</AssemblyName>
     <RootNamespace>LockHunter.Desktop</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- allows building (not running) on Linux for CI smoke-checks of the markup -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

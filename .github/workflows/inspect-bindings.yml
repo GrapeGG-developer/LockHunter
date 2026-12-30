@@ -13,7 +13,7 @@ jobs:
       - name: Install Android workload (pack with Mono.Android.dll)
         run: dotnet workload install maui-android
       - uses: actions/checkout@v4
-      - name: Build and run inspector (outside repo tree: no global.json interference)
+      - name: Build and run inspector outside repo tree (no global.json)
         working-directory: ${{ runner.temp }}
         shell: pwsh
         run: |

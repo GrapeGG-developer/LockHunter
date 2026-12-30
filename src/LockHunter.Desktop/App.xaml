@@ -3,20 +3,53 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <SolidColorBrush x:Key="BgBrush" Color="#0B0E12" />
-        <SolidColorBrush x:Key="PanelBrush" Color="#11161D" />
-        <SolidColorBrush x:Key="PanelBrush2" Color="#161D27" />
+        <SolidColorBrush x:Key="BgBrush" Color="#0B0E16" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#121826" />
+        <SolidColorBrush x:Key="PanelBrush2" Color="#1A2236" />
         <SolidColorBrush x:Key="AmberBrush" Color="#F5B301" />
         <SolidColorBrush x:Key="CyanBrush" Color="#22D3EE" />
         <SolidColorBrush x:Key="GreenBrush" Color="#22C55E" />
         <SolidColorBrush x:Key="RedBrush" Color="#EF4444" />
-        <SolidColorBrush x:Key="TextBrush" Color="#E6EDF3" />
-        <SolidColorBrush x:Key="MutedBrush" Color="#8B98A5" />
+        <SolidColorBrush x:Key="TextBrush" Color="#EEF2FF" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#93A0BC" />
 
+        <!-- ===== v1.1.0.0: цветные градиенты ===== -->
+        <LinearGradientBrush x:Key="SidebarGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#241147" Offset="0" />
+            <GradientStop Color="#131A38" Offset="0.45" />
+            <GradientStop Color="#04222E" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="TitleGradient" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#F5B301" Offset="0" />
+            <GradientStop Color="#FB923C" Offset="0.5" />
+            <GradientStop Color="#E879F9" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FBBF24" Offset="0" />
+            <GradientStop Color="#F97316" Offset="0.55" />
+            <GradientStop Color="#EC4899" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CyanGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#22D3EE" Offset="0" />
+            <GradientStop Color="#818CF8" Offset="0.6" />
+            <GradientStop Color="#E879F9" Offset="1" />
+        </LinearGradientBrush>
+        <RadialGradientBrush x:Key="GlowPurple">
+            <GradientStop Color="#A855F7" Offset="0" />
+            <GradientStop Color="#A855F7" Offset="0.35" />
+            <GradientStop Color="Transparent" Offset="1" />
+        </RadialGradientBrush>
+        <RadialGradientBrush x:Key="GlowCyan">
+            <GradientStop Color="#22D3EE" Offset="0" />
+            <GradientStop Color="#22D3EE" Offset="0.35" />
+            <GradientStop Color="Transparent" Offset="1" />
+        </RadialGradientBrush>
+
+        <!-- ===== Кнопки с «прыжком» при наведении (BounceEase) ===== -->
         <Style x:Key="DarkButton" TargetType="Button">
-            <Setter Property="Background" Value="#1C2531" />
+            <Setter Property="Background" Value="#1E2A44" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="#2A3646" />
+            <Setter Property="BorderBrush" Value="#3B4B74" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="14,8" />
             <Setter Property="Margin" Value="4" />
@@ -27,12 +60,54 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <Border.RenderTransformOrigin>
+                                <Point X="0.5" Y="0.5" />
+                            </Border.RenderTransformOrigin>
+                            <Border.RenderTransform>
+                                <ScaleTransform ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <Border.Effect>
+                                <DropShadowEffect Color="Black" BlurRadius="6" ShadowDepth="2" Opacity="0.45" />
+                            </Border.Effect>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <EventTrigger RoutedEvent="MouseEnter">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Bd"
+                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                         To="1.08" Duration="0:0:0.45">
+                                            <DoubleAnimation.EasingFunction>
+                                                <BounceEase Bounces="1.6" Bounciness="2.2" EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="Bd"
+                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                         To="1.08" Duration="0:0:0.45">
+                                            <DoubleAnimation.EasingFunction>
+                                                <BounceEase Bounces="1.6" Bounciness="2.2" EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="MouseLeave">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Bd"
+                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                         To="1" Duration="0:0:0.15" />
+                                        <DoubleAnimation Storyboard.TargetName="Bd"
+                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                         To="1" Duration="0:0:0.15" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#263345" />
+                                <Setter TargetName="Bd" Property="Background" Value="#2E4066" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#7C6CF8" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
@@ -44,21 +119,24 @@
         </Style>
 
         <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
-            <Setter Property="Background" Value="#F5B301" />
-            <Setter Property="Foreground" Value="#14100A" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="{StaticResource AccentGradient}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="BorderBrush" Value="#FDE68A" />
         </Style>
 
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Margin" Value="8,3" />
             <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Background" Value="#232A52" />
+            <Setter Property="BorderBrush" Value="#4C3F9E" />
         </Style>
 
         <Style x:Key="DarkTextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#0E1319" />
+            <Setter Property="Background" Value="#0D1424" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="#2A3646" />
+            <Setter Property="BorderBrush" Value="#3B4B74" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,6" />
             <Setter Property="Margin" Value="4" />
@@ -66,9 +144,9 @@
         </Style>
 
         <Style x:Key="DarkPasswordBox" TargetType="PasswordBox">
-            <Setter Property="Background" Value="#0E1319" />
+            <Setter Property="Background" Value="#0D1424" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="#2A3646" />
+            <Setter Property="BorderBrush" Value="#3B4B74" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,6" />
             <Setter Property="Margin" Value="4" />
@@ -83,8 +161,9 @@
         </Style>
 
         <Style x:Key="LabelText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource CyanBrush}" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="4,8,4,0" />
         </Style>
 

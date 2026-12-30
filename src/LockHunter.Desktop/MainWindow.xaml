@@ -11,12 +11,15 @@
         </Grid.ColumnDefinitions>
 
         <!-- ============ SIDEBAR ============ -->
-        <Border Grid.Column="0" Background="{StaticResource PanelBrush}">
+        <Border Grid.Column="0" Background="{StaticResource SidebarGradient}">
+          <Grid>
+            <Ellipse Width="280" Height="280" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-100,-80,0" Fill="{StaticResource GlowPurple}" Opacity="0.55" IsHitTestVisible="False" />
+            <Ellipse Width="260" Height="260" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-90,0,0,-90" Fill="{StaticResource GlowCyan}" Opacity="0.4" IsHitTestVisible="False" />
             <DockPanel>
-                <Image DockPanel.Dock="Top" Height="150" Margin="10,10,10,4" Stretch="UniformToFill"
-                       Source="pack://application:,,,/Assets/logo.png" />
+                <Image DockPanel.Dock="Top" Height="178" Margin="10,8,10,2" Stretch="Uniform"
+                       Source="pack://application:,,,/Assets/logo-transparent.png" />
                 <TextBlock DockPanel.Dock="Top" Text="LockHunter" FontSize="20" FontWeight="Bold"
-                           Foreground="{StaticResource AmberBrush}" HorizontalAlignment="Center" />
+                           Foreground="{StaticResource TitleGradient}" HorizontalAlignment="Center" />
                 <TextBlock DockPanel.Dock="Top" Text="USB key locker" FontSize="12"
                            Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" />
                 <StackPanel DockPanel.Dock="Top">
@@ -28,10 +31,11 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.0.0" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.1.0.0" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>
+          </Grid>
         </Border>
 
         <!-- ============ CONTENT ============ -->
@@ -137,11 +141,13 @@
             <!-- ===== Телефон ===== -->
             <ScrollViewer x:Name="PhonePanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,0">
-                    <TextBlock Text="URL релея (свой сервер LockHunter.Relay, см. README)" Style="{StaticResource LabelText}" />
+                    <TextBlock Text="URL релея — ВСТРОЕН в LockHunter (localhost). Телефону нужен адрес из строки ниже (та же Wi-Fi сеть)" Style="{StaticResource LabelText}" />
                     <StackPanel Orientation="Horizontal">
                         <TextBox x:Name="RelayUrlText" Style="{StaticResource DarkTextBox}" Width="380" Text="http://localhost:8080" />
                         <Button Content="Подключиться" Style="{StaticResource DarkButton}" Click="ConnectRelay_Click" />
                     </StackPanel>
+                    <TextBlock Text="Адрес для телефона (введите в приложение телефона):" Style="{StaticResource LabelText}" />
+                    <TextBlock x:Name="EmbeddedRelayUrlText" Style="{StaticResource ValueText}" FontFamily="Consolas" Foreground="{StaticResource CyanBrush}" Text="— встроенный релей запускается —" />
                     <Button Content="Создать пару с телефоном (новый секрет)" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Margin="4,12,4,4" Click="CreatePairing_Click" />
                     <TextBlock Text="Pairing ID" Style="{StaticResource LabelText}" />
                     <TextBlock x:Name="PairingIdValueText" Style="{StaticResource ValueText}" FontFamily="Consolas" Text="—" />
@@ -151,7 +157,7 @@
                     <TextBox x:Name="PairingQrText" Style="{StaticResource DarkTextBox}" IsReadOnly="True" Height="64" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="Consolas" FontSize="12" />
                     <Button Content="Отправить challenge телефону (тест аварийной разблокировки)" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Click="SendChallenge_Click" />
                     <TextBlock Margin="4,12,4,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                               Text="Как это работает: на телефоне (приложение LockHunter Mobile) введите pairing ID + код или вставьте строку привязки. Телефон подтвердит отпечатком пальца и пришлёт подписанный ответ релею — ПК разблокируется, только если challenge совпал и не истёк (5 минут). Содержимое конвертов релей не видит: payload шифруется секретом пары." />
+                               Text="Как это работает: релей встроен прямо в LockHunter (порт 8080, адрес выше). Телефон в той же Wi-Fi сети вводит этот адрес, pairing ID + код и секрет из строки привязки, подтверждает отпечатком — ПК разблокируется по совпадению challenge (5 минут). Внешние серверы больше не нужны. При первом запуске Windows спросит доступ в частной сети — разрешите." />
                 </StackPanel>
             </ScrollViewer>
 

@@ -12,7 +12,9 @@ using Application = System.Windows.Application;
 using Color = System.Windows.Media.Color;
 using LockHunter.Core.Protocol;
 using LockHunter.Core.Themes;
+using LockHunter.Desktop.EmbeddedRelay;
 using LockHunter.Desktop.Services;
+using System.Windows.Media.Animation;
 using LockHunter.Desktop.Views;
 
 namespace LockHunter.Desktop;
@@ -31,6 +33,7 @@ public partial class MainWindow : Window
     private UsbWatcherService? _watcher;
     private TrayService? _tray;
     private readonly RelayClientService _relay = new();
+    private EmbeddedRelayService? _embeddedRelay;
 
     private LockWindow? _lockWindow;
     private bool _locked;
@@ -93,6 +96,33 @@ public partial class MainWindow : Window
 
         _watcher!.Start();
 
+        // Встроенный localhost-релей (v1.1.0.0): SignalR-хаб внутри приложения, порт 8080.
+        _embeddedRelay = new EmbeddedRelayService(8080);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _embeddedRelay.StartAsync();
+                Log($"Встроенный релей: {_embeddedRelay.LocalUrl} · телефон (та же Wi-Fi): {_embeddedRelay.LanUrl}");
+                Dispatcher.Invoke(() =>
+                {
+                    EmbeddedRelayUrlText.Text = _embeddedRelay.LanUrl;
+                    if (string.IsNullOrWhiteSpace(RelayUrlText.Text) || RelayUrlText.Text.Contains("localhost"))
+                        RelayUrlText.Text = _embeddedRelay.LocalUrl;
+                    UpdatePairingUi();
+                });
+                if (!string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64))
+                {
+                    try { await ConnectRelayInternal(); }
+                    catch (Exception ex) { Log($"Релей: автоподключение не удалось: {ex.Message}"); }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"Встроенный релей не запустился: {ex.Message}");
+            }
+        });
+
         if (!string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64))
         {
             _ = Task.Run(async () =>
@@ -142,6 +172,7 @@ public partial class MainWindow : Window
         _watcher?.Stop();
         _tray?.Dispose();
         _ = _relay.DisposeAsync();
+        if (_embeddedRelay != null) _ = _embeddedRelay.DisposeAsync();
         Application.Current.Shutdown();
     }
 
@@ -155,6 +186,40 @@ public partial class MainWindow : Window
         ThemesPanel.Visibility = tag == "themes" ? Visibility.Visible : Visibility.Collapsed;
         PhonePanel.Visibility = tag == "phone" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        FrameworkElement shown = tag switch
+        {
+            "status" => StatusPanel,
+            "provision" => ProvisionPanel,
+            "themes" => ThemesPanel,
+            "phone" => (FrameworkElement)PhonePanel,
+            "settings" => (FrameworkElement)SettingsPanel,
+            _ => StatusPanel,
+        };
+        AnimateIn(shown);
+    }
+
+    /// <summary>Выезжающая анимация панели: подъём + проявление (CubicEase, 280 мс).</summary>
+    private static void AnimateIn(FrameworkElement element)
+    {
+        element.RenderTransform = new System.Windows.Media.TranslateTransform(0, 18);
+        element.Opacity = 0;
+        var sb = new Storyboard();
+        var animY = new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(300))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(animY, element);
+        Storyboard.SetTargetProperty(animY, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.Y)"));
+        var animO = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(animO, element);
+        Storyboard.SetTargetProperty(animO, new PropertyPath("Opacity"));
+        sb.Children.Add(animY);
+        sb.Children.Add(animO);
+        sb.Begin();
     }
 
     // ================= статус / журнал =================
@@ -570,7 +635,8 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrEmpty(Cfg.PairingId) || string.IsNullOrEmpty(Cfg.PairingSecretBase64))
             return "Пара не создана. Нажмите «Создать пару с телефоном».";
-        return $"lockhunter://pair?pairingId={Cfg.PairingId}&code={Cfg.PairingCode}&secret={Cfg.PairingSecretBase64}";
+        string relayForPhone = _embeddedRelay?.LanUrl ?? Cfg.RelayUrl;
+        return $"lockhunter://pair?pairingId={Cfg.PairingId}&code={Cfg.PairingCode}&secret={Cfg.PairingSecretBase64}&relay={Uri.EscapeDataString(relayForPhone)}";
     }
 
     private async void CreatePairing_Click(object sender, RoutedEventArgs e)
@@ -581,6 +647,23 @@ public partial class MainWindow : Window
                 "Создать новую пару? Старая привязка телефона перестанет работать.",
                 "Телефон и релей", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (old != MessageBoxResult.Yes) return;
+        }
+
+        // Встроенный релей: пара создаётся локально, без HTTP и внешних серверов.
+        if (_embeddedRelay is { IsRunning: true })
+        {
+            var info = _embeddedRelay.Store.CreatePairing();
+            Cfg.PairingId = info.PairingId;
+            Cfg.PairingCode = info.Code;
+            Cfg.PairingSecretBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            Cfg.RelayUrl = _embeddedRelay.LocalUrl;
+            RelayUrlText.Text = _embeddedRelay.LocalUrl;
+            _configService!.Save();
+            UpdatePairingUi();
+            Log($"Пара создана локально (встроенный релей): код {Cfg.PairingCode}. Телефону: {_embeddedRelay.LanUrl}");
+            try { await ConnectRelayInternal(); }
+            catch (Exception ex) { Log($"Релей: подключение не удалось: {ex.Message}"); }
+            return;
         }
 
         Cfg.RelayUrl = RelayUrlText.Text.Trim();

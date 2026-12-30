@@ -7,17 +7,23 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>LockHunter</AssemblyName>
+    <Version>1.1.0.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
     <RootNamespace>LockHunter.Desktop</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- allows building (not running) on Linux for CI smoke-checks of the markup -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.0" />
     <ProjectReference Include="..\LockHunter.Core\LockHunter.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\logo-transparent.png" />
+    <Resource Include="Assets\appicon-generated.png" />
     <Resource Include="Assets\logo-square.png" />
     <Resource Include="Assets\app.ico" />
   </ItemGroup>

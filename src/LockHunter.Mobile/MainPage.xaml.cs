@@ -31,11 +31,12 @@ public partial class MainPage : ContentPage
     private void ParsePairingString_Clicked(object? sender, EventArgs e)
     {
         if (!PairingStore.TryParsePairingString(PairingStringEntry.Text,
-                out string pairingId, out string code, out string secret))
+                out string pairingId, out string code, out string secret, out string relayUrl))
         {
             StatusLabel.Text = "Не удалось разобрать строку. Ожидается lockhunter://pair?pairingId=…&code=…&secret=…";
             return;
         }
+        if (!string.IsNullOrEmpty(relayUrl)) RelayUrlEntry.Text = relayUrl;
         PairingIdEntry.Text = pairingId;
         PairingCodeEntry.Text = code;
         SecretEntry.Text = secret;

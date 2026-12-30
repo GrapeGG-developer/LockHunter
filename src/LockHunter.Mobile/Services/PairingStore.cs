@@ -49,10 +49,10 @@ public static class PairingStore
         SecretBase64 = secretBase64;
     }
 
-    /// <summary>Разбор строки привязки lockhunter://pair?pairingId=..&amp;code=..&amp;secret=..</summary>
-    public static bool TryParsePairingString(string? text, out string pairingId, out string code, out string secret)
+    /// <summary>Разбор строки привязки lockhunter://pair?pairingId=..&amp;code=..&amp;secret=..&amp;relay=..</summary>
+    public static bool TryParsePairingString(string? text, out string pairingId, out string code, out string secret, out string relayUrl)
     {
-        pairingId = code = secret = string.Empty;
+        pairingId = code = secret = relayUrl = string.Empty;
         if (string.IsNullOrWhiteSpace(text)) return false;
         string t = text.Trim();
         if (!t.StartsWith("lockhunter://", StringComparison.OrdinalIgnoreCase)) return false;
@@ -70,6 +70,7 @@ public static class PairingStore
                 case "pairingid": pairingId = val; break;
                 case "code": code = val; break;
                 case "secret": secret = val; break;
+                case "relay": relayUrl = val; break;
             }
         }
         return !string.IsNullOrEmpty(pairingId) && !string.IsNullOrEmpty(secret);

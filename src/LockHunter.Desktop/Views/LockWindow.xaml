@@ -10,9 +10,9 @@
         Background="#0B0E12">
     <Grid x:Name="RootGrid" Background="#0B0E12">
         <!-- Логотип LockHunter сверху по центру -->
-        <Image x:Name="LogoImage" Width="440" Height="300" Stretch="Uniform"
+        <Image x:Name="LogoImage" Width="560" Height="350" Stretch="Uniform"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,36,0,0"
-               Source="pack://application:,,,/Assets/logo.png" />
+               Source="pack://application:,,,/Assets/logo-transparent.png" />
 
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="900">
             <TextBlock x:Name="TitleTextBlock" FontSize="64" FontWeight="Bold" HorizontalAlignment="Center"

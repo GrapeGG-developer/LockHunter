@@ -12,6 +12,7 @@ using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
 using Point = System.Windows.Point;
 using Stretch = System.Windows.Media.Stretch;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using LockHunter.Core.Themes;
 
@@ -42,6 +43,30 @@ public partial class LockWindow : Window
 
         ApplyTheme();
         UpdateClock();
+
+        // Мягкая пульсация логотипа (дыхание) — живо, но не раздражает.
+        LogoImage.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+        LogoImage.RenderTransform = new ScaleTransform(1, 1);
+        var pulse = new DoubleAnimation(1.0, 1.045, TimeSpan.FromSeconds(2.4))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+        };
+        var sb = new Storyboard();
+        sb.Children.Add(pulse);
+        Storyboard.SetTarget(pulse, LogoImage);
+        Storyboard.SetTargetProperty(pulse, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleX)"));
+        var pulseY = new DoubleAnimation(1.0, 1.045, TimeSpan.FromSeconds(2.4))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+        };
+        sb.Children.Add(pulseY);
+        Storyboard.SetTarget(pulseY, LogoImage);
+        Storyboard.SetTargetProperty(pulseY, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleY)"));
+        sb.Begin();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) => UpdateClock();

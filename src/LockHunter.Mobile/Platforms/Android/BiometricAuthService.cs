@@ -68,9 +68,9 @@ public sealed class BiometricAuthService : IBiometricAuth
     private sealed class AuthCallback(Action onSuccess, Action<string> onError)
         : BiometricPrompt.AuthenticationCallback
     {
-        // В биндингах Android 36 CharSequence связывается как string.
-        public override void OnAuthenticationError(int errorCode, string errMsg) =>
-            onError(string.IsNullOrEmpty(errMsg) ? $"Ошибка биометрии {errorCode}" : errMsg);
+        // Биндинги Android 36: первый параметр — enum BiometricErrorCode (не int!).
+        public override void OnAuthenticationError(BiometricErrorCode errorCode, Java.Lang.ICharSequence errMsg) =>
+            onError(errMsg?.ToString() ?? $"Ошибка биометрии {(int)errorCode}");
 
         public override void OnAuthenticationSucceeded(BiometricPrompt.AuthenticationResult? result) =>
             onSuccess();

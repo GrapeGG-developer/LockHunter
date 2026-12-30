@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0-android</TargetFramework>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <RootNamespace>LockHunter.Mobile</RootNamespace>
     <UseMaui>true</UseMaui>
@@ -19,7 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0" />
     <PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
     <ProjectReference Include="..\LockHunter.Core\LockHunter.Core.csproj" />
   </ItemGroup>

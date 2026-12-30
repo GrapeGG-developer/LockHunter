@@ -19,21 +19,24 @@ jobs:
           java-version: '17'
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
-      - name: SDK/workload info (global.json пинит band 9.0.3xx)
+          dotnet-version: '10.0.x'
+      - name: SDK/workload info (mobile global.json пинит band 10.0.3xx)
+        working-directory: src/LockHunter.Mobile
         run: |
           dotnet --info
           dotnet workload list
       - uses: android-actions/setup-android@v3
         with:
           packages: |
-            platforms;android-35
-            build-tools;35.0.0
+            platforms;android-36
+            build-tools;36.0.0
             platform-tools
       - name: Install MAUI Android workload
+        working-directory: src/LockHunter.Mobile
         run: dotnet workload install maui-android
       - name: Build APK (Debug-signed, installable)
-        run: dotnet publish src/LockHunter.Mobile/LockHunter.Mobile.csproj -f net9.0-android -c Debug -p:AndroidPackageFormat=apk
+        working-directory: src/LockHunter.Mobile
+        run: dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -c Debug -p:AndroidPackageFormat=apk
       - name: Prepare APK
         shell: pwsh
         run: |

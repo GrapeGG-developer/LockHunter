@@ -23,11 +23,13 @@ public sealed class BiometricAuthService : IBiometricAuth
                 var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity
                     ?? Application.Context;
                 var manager = (BiometricManager?)activity.GetSystemService(Context.BiometricService);
-                int can = manager?.CanAuthenticate() ?? -1; // 0 = BIOMETRIC_SUCCESS, иначе коды ошибок менеджера
-                if (can != 0)
+                // Биндинги Android 36: CanAuthenticate() возвращает nullable enum BiometricCode.
+                BiometricCode? can = manager?.CanAuthenticate();
+                if (can == null || (int)can.Value != 0)
                 {
+                    int code = can == null ? -1 : (int)can.Value;
                     tcs.TrySetResult((false,
-                        $"Биометрия недоступна на этом устройстве (код {can}). Настройте отпечаток в настройках Android."));
+                        $"Биометрия недоступна на этом устройстве (код {code}). Настройте отпечаток в настройках Android."));
                     return;
                 }
 
@@ -43,7 +45,7 @@ public sealed class BiometricAuthService : IBiometricAuth
                         () => tcs.TrySetResult((false, "Отменено пользователем."))))
                     .Build();
 
-                prompt.Authenticate(new Android.OS.CancellationSignal(), executor, callback);
+                prompt.Authenticate(new global::Android.OS.CancellationSignal(), executor, callback);
             }
             catch (Exception ex)
             {

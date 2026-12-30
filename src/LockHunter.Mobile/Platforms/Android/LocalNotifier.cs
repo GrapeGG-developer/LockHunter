@@ -35,7 +35,7 @@ public static class LocalNotifier
         var builder = new Notification.Builder(ctx, ChannelId)
             .SetContentTitle("LockHunter")
             .SetContentText("Компьютер заблокирован — подтвердите разблокировку отпечатком пальца")
-            .SetSmallIcon(Android.Resource.Drawable.IcDialogInfo)
+            .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
             .SetContentIntent(pi)
             .SetAutoCancel(true);
 

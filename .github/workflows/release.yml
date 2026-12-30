@@ -1,0 +1,24 @@
+name: Release (tag v*)
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Публикация win-x64
+        run: |
+          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSingleFile=true -o publish/Desktop
+          Compress-Archive -Path publish/Desktop/* -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
+      - name: Создать GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip --title "LockHunter ${{ github.ref_name }}" --generate-notes

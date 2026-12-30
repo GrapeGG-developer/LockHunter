@@ -1,0 +1,14 @@
+services:
+  relay:
+    build:
+      context: src/LockHunter.Relay
+      dockerfile: Dockerfile
+    image: lockhunter-relay
+    container_name: lockhunter-relay
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+    ports:
+      - "8080:8080"
+    # Для продакшна поставьте реверс-прокси с HTTPS перед релеем
+    # (Caddy/nginx) и укажите в приложении https://ваш-домен вместо http://IP:8080.

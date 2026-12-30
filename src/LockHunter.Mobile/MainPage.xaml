@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="LockHunter.Mobile.MainPage"
+             Title="LockHunter"
+             BackgroundColor="{StaticResource Bg}">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="10">
+            <Image Source="logo.png" HeightRequest="170" Aspect="AspectFill" />
+            <Label Text="Аварийная разблокировка ПК" FontSize="22" FontAttributes="Bold"
+                   TextColor="{StaticResource Amber}" HorizontalTextAlignment="Center" />
+            <Label Text="Вставьте строку привязки с ПК или заполните поля вручную."
+                   TextColor="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+
+            <Label Text="Строка привязки (lockhunter://pair?…, из ПК)" />
+            <Entry x:Name="PairingStringEntry" Placeholder="lockhunter://pair?pairingId=…" />
+            <Button Text="Разобрать строку" Clicked="ParsePairingString_Clicked" />
+
+            <Label Text="URL релея" />
+            <Entry x:Name="RelayUrlEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
+            <Label Text="Pairing ID" />
+            <Entry x:Name="PairingIdEntry" Placeholder="pairingId с экрана ПК" />
+            <Label Text="Код с экрана ПК" />
+            <Entry x:Name="PairingCodeEntry" Placeholder="6 цифр" Keyboard="Numeric" />
+            <Label Text="Секрет пары (base64, из строки привязки)" />
+            <Entry x:Name="SecretEntry" Placeholder="base64-секрет" />
+
+            <Button x:Name="ConnectButton" Text="Сохранить и подключиться к релею" Clicked="Connect_Clicked"
+                    BackgroundColor="{StaticResource Amber}" TextColor="#14100A" FontAttributes="Bold" />
+
+            <Label x:Name="StatusLabel" TextColor="{StaticResource Muted}" />
+            <Label x:Name="ChallengeLabel" FontAttributes="Bold" TextColor="{StaticResource Cyan}" />
+
+            <Button x:Name="UnlockButton" Text="Разблокировать ПК по отпечатку пальца"
+                    Clicked="Unlock_Clicked" IsEnabled="False"
+                    BackgroundColor="{StaticResource Amber}" TextColor="#14100A" FontAttributes="Bold" />
+
+            <Label Text="Отпечаток подтверждает именно этот телефон: ПК разблокируется только после успешного сканирования и совпадения challenge. Без активного challenge от ПК кнопка неактивна."
+                   TextColor="{StaticResource Muted}" FontSize="12" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

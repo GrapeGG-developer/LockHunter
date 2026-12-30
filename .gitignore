@@ -1,0 +1,19 @@
+# сборки
+bin/
+obj/
+publish/
+TestResults/
+.vs/
+*.user
+*.suo
+
+# локальные артефакты разработки
+*.img
+*.key
+master.key
+
+# оригинал логотипа (3.5 МБ webp) не нужен в git — в репо лежат logo.png / app.ico
+src/LockHunter.Desktop/Assets/logo-original.webp
+
+.DS_Store
+.local/

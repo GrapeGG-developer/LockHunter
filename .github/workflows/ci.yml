@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Тесты ядра
+        run: dotnet test tests/LockHunter.Tests/LockHunter.Tests.csproj -c Release
+      - name: Сборка CLI и релея
+        run: |
+          dotnet build src/LockHunter.Cli/LockHunter.Cli.csproj -c Release
+          dotnet build src/LockHunter.Relay/LockHunter.Relay.csproj -c Release
+
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Сборка десктопа (WPF)
+        run: dotnet build src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release
+
+  mobile-android:
+    # Экспериментально: MAUI-workload тяжёлая, не блокирует остальные джобы.
+    continue-on-error: true
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Установка MAUI-workload
+        run: dotnet workload install maui-android
+      - name: Сборка Android-приложения
+        run: dotnet build src/LockHunter.Mobile/LockHunter.Mobile.csproj -f net9.0-android -c Release

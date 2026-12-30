@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="LockHunter.Mobile.App">
+    <Application.Resources>
+        <Color x:Key="Bg">#0B0E12</Color>
+        <Color x:Key="Panel">#11161D</Color>
+        <Color x:Key="Amber">#F5B301</Color>
+        <Color x:Key="Cyan">#22D3EE</Color>
+        <Color x:Key="Text">#E6EDF3</Color>
+        <Color x:Key="Muted">#8B98A5</Color>
+
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="{StaticResource Text}" />
+        </Style>
+        <Style TargetType="Entry">
+            <Setter Property="BackgroundColor" Value="{StaticResource Panel}" />
+            <Setter Property="TextColor" Value="{StaticResource Text}" />
+            <Setter Property="PlaceholderColor" Value="{StaticResource Muted}" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="BackgroundColor" Value="#1C2531" />
+            <Setter Property="TextColor" Value="{StaticResource Text}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14,10" />
+        </Style>
+    </Application.Resources>
+</Application>

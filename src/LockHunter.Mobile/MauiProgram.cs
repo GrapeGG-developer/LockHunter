@@ -12,9 +12,7 @@ public static class MauiProgram
         builder
             .UseMauiApp<App>();
 
-#if DEBUG
-        builder.Logging.AddDebug();
-#endif
+        // AddDebug убран: в net10 MAUI пакет Microsoft.Extensions.Logging.Debug больше не приходит транзитивно.
 
         builder.Services.AddSingleton<RelayPhoneService>();
         builder.Services.AddSingleton<IBiometricAuth, BiometricAuthService>();

@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content.PM;
+using Android.Views;
 using Microsoft.Maui;
 
 namespace LockHunter.Mobile;

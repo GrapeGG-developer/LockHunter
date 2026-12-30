@@ -21,6 +21,7 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0" />
     <PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
+    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
     <ProjectReference Include="..\LockHunter.Core\LockHunter.Core.csproj" />
   </ItemGroup>
 </Project>

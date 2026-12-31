@@ -23,9 +23,14 @@ public sealed class AppConfig
     public List<LockTheme> CustomThemes { get; set; } = new();
     public Guid? SelectedThemeId { get; set; }
     public string SelectedThemeName { get; set; } = "Tactical HUD";
-    public string AppVersion { get; set; } = "1210";
+    public string AppVersion { get; set; } = "1211";
     /// <summary>Когда последний раз проверяли обновления (авто-проверка не чаще раза в сутки).</summary>
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
+    /// <summary>Автоматически отправлять отчёты об ошибках на GitHub (v1211). Работает только с личным токеном ниже.</summary>
+    public bool AutoCrashReports { get; set; }
+    /// <summary>Личный fine-grained токен GitHub с правом Issues:write ТОЛЬКО на репозиторий LockHunter.
+    /// Хранится локально в config.json (как и секрет пары), в отчёты НЕ попадает. Пусто = автоотправка выключена.</summary>
+    public string? CrashReportGitHubToken { get; set; }
 
     public LockTheme GetSelectedTheme()
     {

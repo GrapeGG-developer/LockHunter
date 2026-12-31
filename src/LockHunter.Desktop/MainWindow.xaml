@@ -30,7 +30,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1210" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1211" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>
@@ -363,6 +363,13 @@
                         <Button Content="Открыть папку с отчётами" Style="{StaticResource DarkButton}" Click="OpenReports_Click" />
                     </StackPanel>
                     <TextBlock x:Name="DiagResultText" Style="{StaticResource ValueText}" TextWrapping="Wrap" />
+                    <CheckBox x:Name="AutoCrashCheck" Content="Автоматически отправлять отчёты об ошибках на GitHub" Style="{StaticResource DarkCheckBox}" Click="AutoCrash_Click" ToolTip="Требуется личный токен GitHub ниже. Без токена отправка невозможна: GitHub не принимает анонимные issue, а вшивать общий токен в приложение опасно." />
+                    <StackPanel Orientation="Horizontal" Margin="4,2">
+                        <PasswordBox x:Name="CrashTokenBox" Style="{StaticResource DarkPasswordBox}" Width="430" ToolTip="Fine-grained token: репозиторий LockHunter, право Issues → Read and write" />
+                        <Button Content="Сохранить токен" Style="{StaticResource DarkButton}" Click="SaveCrashToken_Click" />
+                    </StackPanel>
+                    <TextBlock Margin="4,2,4,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                               Text="Как включить автоотправку: на GitHub создайте Personal access token (fine-grained) только для репозитория LockHunter с правом Issues: Read and write, вставьте сюда и сохраните. Токен хранится лишь в локальном config.json и никогда не попадает в отчёты. Отчёты не содержат секрет пары и код телефона." />
                     <TextBlock Text="Файл конфигурации" Style="{StaticResource LabelText}" />
                     <TextBlock x:Name="ConfigPathText" Style="{StaticResource ValueText}" FontFamily="Consolas" FontSize="12" />
                     <TextBlock Margin="4,12,4,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"

@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Net.Http;
 
 namespace LockHunter.Desktop.Services;
 
@@ -56,7 +57,9 @@ public static class CrashReportService
         try
         {
             Directory.CreateDirectory(ReportsDir);
-            File.WriteAllText(path, sb.ToString());
+            string text = sb.ToString();
+            File.WriteAllText(path, text);
+            FireAutoSend(text, source);
             return path;
         }
         catch { return null; }
@@ -140,6 +143,96 @@ public static class CrashReportService
     {
         var psi = new ProcessStartInfo(BuildGitHubIssueUrl(reportText)) { UseShellExecute = true };
         Process.Start(psi);
+    }
+
+    // ---------- v1211: автоматическая отправка на GitHub (личный токен пользователя) ----------
+
+    private static readonly HttpClient SendHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static DateTime _lastAutoSendAt = DateTime.MinValue;
+
+    static CrashReportService()
+    {
+        try { SendHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LockHunter-CrashReporter"); } catch { }
+    }
+
+    private static (bool Enabled, string? Token) ReadAutoSendSettings()
+    {
+        try
+        {
+            string cfgPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LockHunter", "config.json");
+            if (!File.Exists(cfgPath)) return (false, null);
+            using var doc = JsonDocument.Parse(File.ReadAllText(cfgPath));
+            var r = doc.RootElement;
+            bool enabled = r.TryGetProperty("AutoCrashReports", out var e) && e.ValueKind == JsonValueKind.True;
+            string? token = r.TryGetProperty("CrashReportGitHubToken", out var t) && t.ValueKind == JsonValueKind.String
+                ? t.GetString() : null;
+            return (enabled, string.IsNullOrWhiteSpace(token) ? null : token.Trim());
+        }
+        catch { return (false, null); }
+    }
+
+    /// <summary>Отправить отчёт issue на GitHub. Возвращает URL issue или null (выключено/троттлинг/ошибка — ошибка в StartupTrace).</summary>
+    public static async Task<string?> SendReportAsync(string reportText, string sourceTitle)
+    {
+        var (enabled, token) = ReadAutoSendSettings();
+        if (!enabled || string.IsNullOrEmpty(token)) return null;
+
+        lock (_gate)
+        {
+            if ((DateTime.Now - _lastAutoSendAt).TotalMinutes < 5) return null;
+            _lastAutoSendAt = DateTime.Now;
+        }
+
+        string title = $"[auto-crash] {SafeVersion()} — {sourceTitle}";
+        if (title.Length > 180) title = title[..180];
+        string body = reportText.Length > 20000 ? reportText[..20000] + "\n…(обрезано при отправке)" : reportText;
+        var payload = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["title"] = title,
+            ["body"] = body,
+        });
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post,
+                "https://api.github.com/repos/GrapeGG-developer/LockHunter/issues");
+            req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+            req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+            req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+            req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await SendHttp.SendAsync(req);
+            if (!resp.IsSuccessStatusCode)
+            {
+                App.StartupTrace($"Crash auto-send failed: HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}");
+                return null;
+            }
+            string json = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(json);
+            string? url = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() : null;
+            App.StartupTrace($"Crash auto-send OK: {url}");
+            return url;
+        }
+        catch (Exception ex)
+        {
+            App.StartupTrace($"Crash auto-send failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static void FireAutoSend(string reportText, string source)
+    {
+        try
+        {
+            var (enabled, token) = ReadAutoSendSettings();
+            if (!enabled || string.IsNullOrEmpty(token)) return;
+            _ = Task.Run(async () =>
+            {
+                try { await SendReportAsync(reportText, source); } catch { }
+            });
+        }
+        catch { }
     }
 
     public static void OpenReportsFolder()

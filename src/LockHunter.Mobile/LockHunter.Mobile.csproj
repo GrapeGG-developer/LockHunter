@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationTitle>LockHunter</ApplicationTitle>
-    <ApplicationDisplayVersion>1210</ApplicationDisplayVersion>
-    <ApplicationVersion>9</ApplicationVersion>
+    <ApplicationDisplayVersion>1211</ApplicationDisplayVersion>
+    <ApplicationVersion>10</ApplicationVersion>
     <ApplicationId>com.lockhunter.app</ApplicationId>
     <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>

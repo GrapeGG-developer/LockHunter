@@ -68,13 +68,15 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1210"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1211"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
         GraceSlider.Value = Cfg.GraceSeconds;
         GraceValueText.Text = $"{Cfg.GraceSeconds} сек";
         LockOnBootCheck.IsChecked = Cfg.LockOnBoot;
+        AutoCrashCheck.IsChecked = Cfg.AutoCrashReports;
+        CrashTokenBox.Password = Cfg.CrashReportGitHubToken ?? "";
         AutoStartCheck.IsChecked = SafeAutoStartEnabled();
         ConfigPathText.Text = _configService.ConfigPath;
         VersionTextBlock.Text = $"LockHunter v{Cfg.AppVersion}";
@@ -1305,14 +1307,55 @@ public partial class MainWindow : Window
     private static string UpdateSizeText(UpdateComponent c) =>
         c.Size > 0 ? $" ({c.Size / 1048576} МБ)" : "";
 
+    /// <summary>v1211: тумблер автоотправки отчётов на GitHub.</summary>
+    private void AutoCrash_Click(object sender, RoutedEventArgs e)
+    {
+        Cfg.AutoCrashReports = AutoCrashCheck.IsChecked == true;
+        _configService!.Save();
+        Log(Cfg.AutoCrashReports
+            ? "Автоотправка отчётов об ошибках включена (потребуется токен GitHub ниже)."
+            : "Автоотправка отчётов об ошибках выключена.");
+    }
+
+    /// <summary>v1211: сохранить личный токен GitHub для автоотчётов (локально, в config.json).</summary>
+    private void SaveCrashToken_Click(object sender, RoutedEventArgs e)
+    {
+        string token = CrashTokenBox.Password?.Trim() ?? "";
+        Cfg.CrashReportGitHubToken = string.IsNullOrEmpty(token) ? null : token;
+        _configService!.Save();
+        DiagResultText.Text = string.IsNullOrEmpty(token)
+            ? "Токен очищен — автоотправка отключена."
+            : "Токен сохранён локально. Теперь включите тумблер автоотправки выше; отчёты будут создаваться как issues на GitHub.";
+        Log(string.IsNullOrEmpty(token)
+            ? "Токен автоотчётов очищен."
+            : "Токен автоотчётов сохранён локально (значение в журнал не пишем).");
+    }
+
     /// <summary>v1210: ручной сбор автоотчёта об ошибках из настроек.</summary>
-    private void ManualReport_Click(object sender, RoutedEventArgs e)
+    private async void ManualReport_Click(object sender, RoutedEventArgs e)
     {
         string? path = CrashReportService.WriteManualReport();
         if (path != null)
         {
             DiagResultText.Text = $"Отчёт сохранён: {path}";
             Log($"Диагностический отчёт сохранён: {path}");
+            // v1211: если автоотправка включена — сразу отправить этот отчёт и показать ссылку.
+            if (Cfg.AutoCrashReports && !string.IsNullOrWhiteSpace(Cfg.CrashReportGitHubToken))
+            {
+                try
+                {
+                    DiagResultText.Text = $"Отчёт сохранён: {path}\nОтправка на GitHub…";
+                    string text = File.ReadAllText(path);
+                    string? url = await CrashReportService.SendReportAsync(text, "manual-settings");
+                    DiagResultText.Text = url != null
+                        ? $"Отчёт сохранён и отправлен на GitHub: {url}"
+                        : $"Отчёт сохранён: {path}. Автоотправка не удалась (детали — в lockhunter.log, строка «Crash auto-send»).";
+                }
+                catch (Exception ex)
+                {
+                    DiagResultText.Text = $"Отчёт сохранён: {path}. Отправка не удалась: {ex.Message}";
+                }
+            }
             CrashReportService.OpenReportsFolder();
         }
         else

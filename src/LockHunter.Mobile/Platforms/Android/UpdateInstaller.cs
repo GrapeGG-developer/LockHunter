@@ -34,7 +34,7 @@ public static class UpdateInstaller
         {
             var ctx = Platform.AppContext;
             var intent = new Intent(Settings.ActionManageUnknownAppSources);
-            intent.SetData(Android.Net.Uri.Parse("package:" + ctx.PackageName));
+            intent.SetData(global::Android.Net.Uri.Parse("package:" + ctx.PackageName));
             intent.AddFlags(ActivityFlags.NewTask);
             ctx.StartActivity(intent);
         }
@@ -45,7 +45,7 @@ public static class UpdateInstaller
     public static void OpenApk(string apkPath)
     {
         var ctx = Platform.AppContext;
-        var uri = FileProvider.GetUriForFile(ctx, ctx.PackageName + ".fileprovider", new Java.IO.File(apkPath));
+        var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(ctx, ctx.PackageName + ".fileprovider", new Java.IO.File(apkPath));
         var intent = new Intent(Intent.ActionView);
         intent.SetDataAndType(uri, "application/vnd.android.package-archive");
         intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);

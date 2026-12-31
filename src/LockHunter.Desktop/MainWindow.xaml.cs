@@ -38,6 +38,12 @@ public partial class MainWindow : Window
     private bool PhonePaired =>
         !string.IsNullOrEmpty(Cfg.PairingId) && !string.IsNullOrEmpty(Cfg.PairingSecretBase64);
 
+    /// <summary>Ключ по-настоящему прошит в программе и привязан (VolumeGuid + KeyId + fingerprint).
+    /// KeyId ставится только успешной прошивкой — старые само-привязанные ключи (без KeyId)
+    /// сюда не попадают: без завершённой прошивки блокировка не работает вообще (v1207, фикс самоблокировки).</summary>
+    private bool BoundKeyPresent =>
+        Cfg.VolumeGuid.HasValue && Cfg.KeyId.HasValue && !string.IsNullOrEmpty(Cfg.PublicKeyFingerprint);
+
     private UsbWatcherService? _watcher;
     private TrayService? _tray;
     private readonly RelayClientService _relay = new();
@@ -60,7 +66,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1.2.0.6"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1207"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -365,7 +371,9 @@ public partial class MainWindow : Window
         else if (keyPresent)
         {
             StatusBadgeText.Text = "КЛЮЧ НА МЕСТЕ";
-            StatusDetailText.Text = known != null
+            StatusDetailText.Text = !BoundKeyPresent
+                ? "На носителе есть LHFS-ключ, но он не привязан к этому ПК (прошивка не завершена успешно). Блокировка не работает, пока не прошьёте флешку во вкладке «Прошивка флешки»."
+                : known != null
                 ? $"Носитель {known.DriveLetter}: • VolumeGuid {known.VolumeGuid}. " +
                   (PhonePaired ? "ПК разблокирован, блокировка активна." : "ПК разблокирован. ВНИМАНИЕ: телефон не привязан — блокировка при вытаскивании отключена до привязки.")
                 : "ПК разблокирован.";
@@ -376,8 +384,8 @@ public partial class MainWindow : Window
         else
         {
             StatusBadgeText.Text = "НЕТ КЛЮЧА";
-            StatusDetailText.Text = Cfg.VolumeGuid == null
-                ? "Ключ ещё не прошит. Откройте вкладку «Прошивка флешки» — одна кнопка отформатирует флешку и запишет LOCK.HUNTER."
+            StatusDetailText.Text = !BoundKeyPresent
+                ? "Ключ не прошит (или прошивка не завершилась). Откройте вкладку «Прошивка флешки» — одна кнопка отформатирует флешку и запишет LOCK.HUNTER. Пока ключа нет, блокировка отключена."
                 : "Ключ не вставлен. При вытаскивании прошитого ключа экран заблокируется после grace-периода.";
             StatusBadgeBorder.Background = new SolidColorBrush(Color.FromRgb(0x33, 0x27, 0x0A));
             StatusBadgeBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0xF5, 0xB3, 0x01));
@@ -396,14 +404,13 @@ public partial class MainWindow : Window
         _graceCts?.Cancel();
         Log($"Ключ обнаружен: {info.DriveLetter}: VolumeGuid={info.VolumeGuid}");
 
-        if (Cfg.VolumeGuid == null)
+        if (!BoundKeyPresent)
         {
-            // Первое обнаружение прошитого ключа: привязываем его к этому ПК.
-            Cfg.VolumeGuid = info.VolumeGuid;
-            Cfg.PublicKeyFingerprint = info.Fingerprint;
-            _configService!.Save();
-            UpdateBoundKeyUi();
-            Log("Ключ привязан к этому компьютеру (VolumeGuid + fingerprint сохранены).");
+            // v1207: авто-привязки больше нет. Раньше любой найденный LHFS-ключ сам привязывался,
+            // и ПК блокировался при его снятии, хотя прошивка никогда не завершалась успешно.
+            Log("Найден LHFS-ключ, но он НЕ привязан к этому ПК (прошивка не завершена). Блокировка не активирована — прошейте флешку во вкладке «Прошивка флешки».");
+            UpdateStatusUi();
+            return;
         }
 
         if (Cfg.VolumeGuid == info.VolumeGuid && _locked)
@@ -414,6 +421,14 @@ public partial class MainWindow : Window
 
     private void OnKeyRemoved(KeyDetectedInfo info)
     {
+        if (!BoundKeyPresent || info.VolumeGuid != Cfg.VolumeGuid)
+        {
+            // Снят не привязанный ключ (или прошивки не было) — это не повод блокировать ПК.
+            Log($"Снят носитель {info.DriveLetter}:, который не является привязанным ключом этого ПК. Блокировка не включается.");
+            UpdateStatusUi();
+            return;
+        }
+
         Log($"Ключ вынут ({info.DriveLetter}:). Grace {Cfg.GraceSeconds} сек…");
         PlaySound(Cfg.GetSelectedTheme().AlarmSoundPath);
         UpdateStatusUi();
@@ -429,7 +444,7 @@ public partial class MainWindow : Window
                 await Task.Delay(TimeSpan.FromSeconds(grace), cts.Token);
                 Dispatcher.Invoke(() =>
                 {
-                    if (!(_watcher?.AnyKeyPresent ?? false)) LockNow();
+                    if (!(_watcher?.AnyKeyPresent ?? false)) LockNow(info.VolumeGuid);
                 });
             }
             catch (TaskCanceledException) { /* ключ вернули в grace-период */ }
@@ -439,10 +454,22 @@ public partial class MainWindow : Window
     // ================= блокировка =================
 
     /// <summary>Реальная блокировка: только флешка или телефон (PIN нет, ручной тестовой блокировки нет).
-    /// Без привязанного телефона блокировка не включается вообще — случайно не закрыться.</summary>
-    private void LockNow()
+    /// Не включается вообще без (а) успешно прошитого и привязанного ключа и (б) привязанного телефона —
+    /// случайно не закрыться (v1207).</summary>
+    private void LockNow(Guid? removedVolumeGuid = null)
     {
         if (_locked) return;
+        if (!BoundKeyPresent)
+        {
+            Log("Блокировка ОТКЛЮЧЕНА: ключ не прошит (незавершённая прошивка не считается). Вкладка «Прошивка флешки» — прошивка одной кнопкой, после неё ключ привяжется сам.");
+            UpdateStatusUi();
+            return;
+        }
+        if (removedVolumeGuid.HasValue && removedVolumeGuid.Value != Cfg.VolumeGuid)
+        {
+            Log("Блокировка проигнорирована: снят не привязанный к этому ПК ключ.");
+            return;
+        }
         if (!PhonePaired)
         {
             Log("Блокировка ОТКЛЮЧЕНА: телефон не привязан. Вкладка «Телефон и релей» → создать пару (QR) — тогда блокировка при вытаскивании ключа включится.");

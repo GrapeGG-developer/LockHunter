@@ -63,7 +63,7 @@ public static class ProvisioningService
         if (driveLetter.Equals(systemLetter, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.6" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1207" };
 
         string volumePath = $@"\\.\{driveLetter}:";
         // КРИТИЧНО: номер физического диска определяем ДО блокировки тома.

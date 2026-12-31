@@ -5,6 +5,9 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Поллинг съёмных носителей (1 сек): ищет LHFS-ключи среди removable drives,
 /// диффит по VolumeGuid и поднимает KeyInserted/KeyRemoved.
+/// Снятие объявляется только после 3 подряд неудачных сканов (v1207): единичный
+/// сбой чтения (носитель занят, глюк USB) раньше выглядел как «ключ вынут» и ПК
+/// блокировался сам при вставленной флешке.
 /// Поллинг выбран вместо WM_DEVICECHANGE ради простоты и надёжности на v1;
 /// события обрабатывает координатор (MainWindow) с grace-задержкой.
 /// </summary>
@@ -13,6 +16,7 @@ public sealed class UsbWatcherService : IDisposable
     private readonly Func<string?> _expectedFingerprint;
     private System.Threading.Timer? _timer;
     private readonly Dictionary<Guid, KeyDetectedInfo> _known = new();
+    private readonly Dictionary<Guid, int> _misses = new(); // подряд неудачных сканов по ключу (дебаунс снятия)
     private int _scanning;
 
     public event Action<KeyDetectedInfo>? KeyInserted;
@@ -51,16 +55,24 @@ public sealed class UsbWatcherService : IDisposable
 
             foreach (var (guid, info) in found)
             {
+                _misses.Remove(guid);
                 if (!_known.ContainsKey(guid))
                     KeyInserted?.Invoke(info);
+                _known[guid] = info;
             }
-            foreach (var (guid, info) in _known)
+            foreach (var guid in _known.Keys.ToList())
             {
-                if (!found.ContainsKey(guid))
+                if (found.ContainsKey(guid)) continue;
+                int misses = _misses.TryGetValue(guid, out int c) ? c + 1 : 1;
+                _misses[guid] = misses;
+                if (misses >= 3)
+                {
+                    var info = _known[guid];
+                    _known.Remove(guid);
+                    _misses.Remove(guid);
                     KeyRemoved?.Invoke(info);
+                }
             }
-            _known.Clear();
-            foreach (var (guid, info) in found) _known[guid] = info;
         }
         catch
         {

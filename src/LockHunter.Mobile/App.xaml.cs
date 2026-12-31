@@ -41,7 +41,7 @@ public partial class App : Application
                 {
                     Padding = 24,
                     Spacing = 12,
-                    VerticalOptions = LayoutAlignment.Center,
+                    VerticalOptions = LayoutOptions.Center,
                     Children =
                     {
                         new Label

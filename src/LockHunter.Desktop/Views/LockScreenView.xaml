@@ -1,0 +1,67 @@
+<UserControl x:Class="LockHunter.Desktop.Views.LockScreenView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid x:Name="RootGrid" Background="#0B0E12">
+        <!-- Фон темы (солид/градиент/картинка) — на весь контейнер -->
+        <Border x:Name="BgLayer" Background="#0B0E12" />
+        <!-- Затемнение поверх фона -->
+        <Border x:Name="OverlayLayer" Background="Black" Opacity="0" IsHitTestVisible="False" />
+        <!-- Сканлайны -->
+        <Border x:Name="ScanlinesLayer" Visibility="Collapsed" IsHitTestVisible="False" />
+        <!-- Виньетка -->
+        <Border x:Name="VignetteLayer" Visibility="Collapsed" IsHitTestVisible="False">
+            <Border.Background>
+                <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.78" RadiusY="0.78">
+                    <GradientStop Color="Transparent" Offset="0.55" />
+                    <GradientStop Color="#D9000000" Offset="1" />
+                </RadialGradientBrush>
+            </Border.Background>
+        </Border>
+
+        <!-- Дизайн-поверхность 1600x900: Viewbox масштабирует содержимое одинаково
+             и на весь экран, и в маленьком окне предпросмотра редактора тем. -->
+        <Viewbox Stretch="Uniform" IsHitTestVisible="False">
+            <Grid Width="1600" Height="900">
+                <!-- Бегущий блик -->
+                <Canvas x:Name="ShineCanvas" Visibility="Collapsed" IsHitTestVisible="False">
+                    <Rectangle Width="220" Height="1400" Canvas.Top="-250" Opacity="0.13">
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="Transparent" Offset="0" />
+                                <GradientStop Color="#FFFFFF" Offset="0.5" />
+                                <GradientStop Color="Transparent" Offset="1" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                </Canvas>
+
+                <!-- Логотип сверху по центру (значок или флешка — задаётся темой) -->
+                <Image x:Name="LogoImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Top"
+                       Margin="0,30,0,0" Source="pack://application:,,,/Assets/appicon-generated.png" />
+
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1500" Margin="40,0">
+                    <!-- ViewBox: длинный заголовок сам вписывается в ширину -->
+                    <Viewbox Stretch="Uniform" MaxHeight="210" HorizontalAlignment="Center">
+                        <TextBlock x:Name="TitleTextBlock" FontSize="64" FontWeight="Bold" HorizontalAlignment="Center"
+                                   Text="LockHunter" Foreground="White" TextAlignment="Center" TextWrapping="NoWrap" />
+                    </Viewbox>
+                    <TextBlock x:Name="SubtitleTextBlock" FontSize="20" HorizontalAlignment="Center" Margin="0,8,0,0"
+                               Text="Компьютер заблокирован" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock x:Name="CustomTextBlock" FontSize="16" HorizontalAlignment="Center" Margin="0,6,0,0"
+                               Foreground="White" TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ClockTextBlock" FontSize="110" FontWeight="SemiBold" HorizontalAlignment="Center"
+                               Margin="0,36,0,0" Foreground="White" TextAlignment="Center" />
+                    <TextBlock x:Name="DateTextBlock" FontSize="22" HorizontalAlignment="Center" Foreground="White"
+                               TextAlignment="Center" />
+                    <TextBlock x:Name="KeyStatusTextBlock" FontSize="17" HorizontalAlignment="Center" Margin="0,34,0,0"
+                               Foreground="#F5B301" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <!-- Подсказка внизу: разблокировка ТОЛЬКО флешкой или кнопкой в телефоне (PIN удалён в v1.2.0.4) -->
+                <TextBlock x:Name="HintTextBlock" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                           Margin="0,0,0,42" Foreground="#93A0BC" TextAlignment="Center" TextWrapping="Wrap"
+                           Text="Вставьте прошитую флешку LockHunter или подтвердите разблокировку кнопкой в телефоне" />
+            </Grid>
+        </Viewbox>
+    </Grid>
+</UserControl>

@@ -16,14 +16,24 @@ jobs:
           dotnet-version: '9.0.x'
       # ВАЖНО: собираем на настоящей Windows и ПАПОЧНОЙ публикацией (не single-file):
       # кросс-сборка single-file из Linux приводила к SxS-ошибке запуска у пользователей.
-      - name: Публикация Desktop (win-x64, self-contained, папка)
+      # Раскладка архива (v1.2.0.4): корень LockHunter-<tag>-win-x64\ с папками Desktop\ и Assets\
+      # (Assets создаётся программой сама при старте, если её нет; в архиве лежит README-подсказка).
+      - name: Публикация Desktop (win-x64, self-contained, папка + Assets)
+        shell: pwsh
         run: |
-          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -o publish/Desktop
-          Compress-Archive -Path publish/Desktop -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
+          $root = "publish/LockHunter-${{ github.ref_name }}-win-x64"
+          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -o "$root/Desktop"
+          New-Item -ItemType Directory -Force "$root/Assets" | Out-Null
+          Set-Content -Path "$root/Assets/README.txt" -Encoding UTF8 -Value @(
+            "Папка Assets — сюда можно положить свои картинки (png/jpg/bmp/webp/gif) и звуки (mp3/wav/ogg/m4a).",
+            "Редактор тем в LockHunter подхватит их автоматически — полные пути вводить не нужно.",
+            "Папка создаётся программой сама, даже если вы её удалите."
+          )
+          Compress-Archive -Path $root -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
       - name: Smoke test запуска Desktop (BAML/старт)
         shell: pwsh
         run: |
-          $p = Start-Process publish/Desktop/LockHunter.exe -PassThru
+          $p = Start-Process "publish/LockHunter-${{ github.ref_name }}-win-x64/Desktop/LockHunter.exe" -PassThru
           Start-Sleep -Seconds 8
           $alive = -not $p.HasExited
           $log = Join-Path $env:LOCALAPPDATA "LockHunter\logs\lockhunter.log"

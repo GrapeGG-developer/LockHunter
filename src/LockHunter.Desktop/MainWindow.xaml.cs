@@ -16,13 +16,15 @@ using LockHunter.Core.Themes;
 using LockHunter.Desktop.EmbeddedRelay;
 using LockHunter.Desktop.Services;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using LockHunter.Desktop.Views;
 
 namespace LockHunter.Desktop;
 
 /// <summary>
 /// Координатор приложения: вотчер USB → grace → блокировка оверлеем;
-/// прошивка ключа одной кнопкой; темы; релей аварийной разблокировки; PIN.
+/// прошивка ключа одной кнопкой; темы с живым редактором; релей аварийной разблокировки.
+/// Аварийного PIN на ПК нет (v1.2.0.4): разблокировка только флешкой или кнопкой в телефоне.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -48,12 +50,18 @@ public partial class MainWindow : Window
     private string? _pendingChallenge;
     private long _pendingExpiresUnix;
 
+    // Живой предпросмотр редактора тем (v1.2.0.4): дебаунс-таймер + переиспользуемая тема-скретч.
+    private DispatcherTimer? _previewTimer;
+    private bool _editorLoading;
+    private readonly HashSet<object> _hookedEditorControls = new();
+    private readonly LockTheme _editorPreviewTheme = new();
+
     public MainWindow()
     {
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1.2.0.3"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1.2.0.4"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -63,6 +71,16 @@ public partial class MainWindow : Window
         AutoStartCheck.IsChecked = SafeAutoStartEnabled();
         ConfigPathText.Text = _configService.ConfigPath;
         VersionTextBlock.Text = $"LockHunter v{Cfg.AppVersion}";
+
+        // Папка Assets рядом с программой (v1.2.0.4): создаём, если нет; редактор тем читает её сам.
+        AssetsCatalog.EnsureCreated();
+        UpdateAssetsFolderText();
+        RefreshAssetsCatalogUi();
+
+        // Живой предпросмотр: следим за всеми контролами редактора тем.
+        HookEditorEvents(ThemesPanel);
+        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+        _previewTimer.Tick += (_, _) => { _previewTimer!.Stop(); RefreshPreviewNow(); };
 
         RefreshThemeList();
         UpdateBoundKeyUi();
@@ -81,7 +99,6 @@ public partial class MainWindow : Window
         // --- трей ---
         _tray = new TrayService(
             showWindow: () => Dispatcher.Invoke(ShowMainWindow),
-            lockNow: () => Dispatcher.Invoke(() => LockNow(force: true)),
             exit: () => Dispatcher.Invoke(ExitApp));
 
         Loaded += OnLoaded;
@@ -139,17 +156,22 @@ public partial class MainWindow : Window
             {
                 if ((DateTime.UtcNow - Cfg.LastUpdateCheckUtc).TotalDays < 1) return;
                 var current = Version.TryParse(Cfg.AppVersion, out var v) ? v : new Version(0, 0, 0, 0);
-                var info = await UpdateService.CheckAsync(current);
-                Cfg.LastUpdateCheckUtc = DateTime.UtcNow;
+                var result = await UpdateService.CheckAsync(current);
+                Cfg.LastUpdateCheckUtc = DateTime.UtcNow; // штамп всегда: иначе при 403 проверяли бы каждый старт
                 _configService!.Save();
-                if (info != null)
+                if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Info != null)
                 {
+                    var info = result.Info;
                     Dispatcher.Invoke(() =>
                     {
                         Log($"Доступно обновление {info.Tag}. Откройте «Настройки» → «Проверить обновления» для установки.");
                         UpdateResultText.Text = $"Доступна версия {info.Tag}. Нажмите «Проверить обновления» для установки в приложении.";
                         _tray?.ShowBalloon("LockHunter", $"Доступна версия {info.Tag}. Откройте Настройки для обновления.");
                     });
+                }
+                else if (result.Status == UpdateCheckStatus.RateLimited)
+                {
+                    Log("Проверка обновлений: GitHub временно ограничил запросы (403) — установленная версия работает как обычно, попробуем завтра.");
                 }
             }
             catch { /* тихая проверка: без сети молчим */ }
@@ -227,6 +249,14 @@ public partial class MainWindow : Window
             _ => StatusPanel,
         };
         AnimateIn(shown);
+
+        if (tag == "themes")
+        {
+            HookEditorEvents(ThemesPanel); // повторный проход после показа: дерево гарантированно построено
+            RefreshAssetsCatalogUi();
+            UpdateAssetsFolderText();
+            RefreshPreviewNow();
+        }
     }
 
     /// <summary>Выезжающая анимация панели: подъём + проявление (CubicEase, 280 мс).</summary>
@@ -328,7 +358,7 @@ public partial class MainWindow : Window
         if (_locked)
         {
             StatusBadgeText.Text = "ЗАБЛОКИРОВАНО";
-            StatusDetailText.Text = "Вставьте прошитый ключ LockHunter, разблокируйте с телефона или введите аварийный PIN на экране блокировки.";
+            StatusDetailText.Text = "Вставьте прошитый ключ LockHunter или разблокируйте кнопкой в приложении телефона (подтверждение отпечатком). Аварийного PIN на экране больше нет.";
             StatusBadgeBorder.Background = new SolidColorBrush(Color.FromRgb(0x3B, 0x14, 0x18));
             StatusBadgeBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44));
             SidebarStatusText.Text = "Статус: заблокировано";
@@ -409,14 +439,12 @@ public partial class MainWindow : Window
 
     // ================= блокировка =================
 
-    private void LockNow_Click(object sender, RoutedEventArgs e) => LockNow(force: true);
-
-    /// <summary>Реальная блокировка: только флешка или телефон (PIN нет).
-    /// Без привязанного телефона автоблокировка не включается (force — ручной тест из UI/трея).</summary>
-    private void LockNow(bool force = false)
+    /// <summary>Реальная блокировка: только флешка или телефон (PIN нет, ручной тестовой блокировки нет).
+    /// Без привязанного телефона блокировка не включается вообще — случайно не закрыться.</summary>
+    private void LockNow()
     {
         if (_locked) return;
-        if (!force && !PhonePaired)
+        if (!PhonePaired)
         {
             Log("Блокировка ОТКЛЮЧЕНА: телефон не привязан. Вкладка «Телефон и релей» → создать пару (QR) — тогда блокировка при вытаскивании ключа включится.");
             UpdateStatusUi();
@@ -424,7 +452,7 @@ public partial class MainWindow : Window
         }
         var theme = Cfg.GetSelectedTheme();
         PlaySound(theme.LockSoundPath);
-        _lockWindow = new LockWindow(theme, preview: false, pinVerifier: null);
+        _lockWindow = new LockWindow(theme);
         _lockWindow.Show();
         _locked = true;
         Log($"Экран заблокирован (тема «{theme.Name}»). Разблокировка: флешка или телефон.");
@@ -533,6 +561,7 @@ public partial class MainWindow : Window
 
     private void LoadThemeToEditor(LockTheme t)
     {
+        _editorLoading = true; // события контролов во время загрузки не дёргают превью по одному
         ThemeNameText.Text = t.Name;
         ThemeBgColorText.Text = t.BackgroundColor;
         ThemeAccentText.Text = t.AccentColor;
@@ -577,6 +606,8 @@ public partial class MainWindow : Window
         {
             if (item.Tag as string == tag) { ThemeBgTypeCombo.SelectedItem = item; break; }
         }
+        _editorLoading = false;
+        RefreshPreviewNow();
     }
 
     private void ReadEditorToTheme(LockTheme t)
@@ -723,10 +754,155 @@ public partial class MainWindow : Window
     {
         var t = SelectedTheme();
         if (t == null) return;
-        Cfg.SelectedThemeId = t.IsBuiltIn ? null : t.Id;
-        Cfg.SelectedThemeName = t.Name;
-        _configService!.Save();
-        Log($"Текущая тема заставки: «{t.Name}».");
+
+        if (t.IsBuiltIn)
+        {
+            // Применяем правки редактора как свою копию (встроенные не мутируем).
+            var copy = CloneTheme(t);
+            ReadEditorToTheme(copy);
+            Cfg.CustomThemes.Add(copy);
+            Cfg.SelectedThemeId = copy.Id;
+            Cfg.SelectedThemeName = copy.Name;
+            _configService!.Save();
+            RefreshThemeList();
+            ThemeList.SelectedItem = copy;
+            Log($"Текущая тема заставки: «{copy.Name}» (сохранена из редактора).");
+        }
+        else
+        {
+            ReadEditorToTheme(t);
+            Cfg.SelectedThemeId = t.Id;
+            Cfg.SelectedThemeName = t.Name;
+            _configService!.Save();
+            RefreshThemeList();
+            ThemeList.SelectedItem = t;
+            Log($"Текущая тема заставки: «{t.Name}» (сохранена из редактора).");
+        }
+    }
+
+    // ================= живой предпросмотр + папка Assets (v1.2.0.4) =================
+
+    /// <summary>Подвесить превью на все контролы редактора (текстбоксы, чекбоксы, комбобоксы).
+    /// Слайдеры уже зовут ThemeSlider_Changed из XAML — там превью тоже обновляется.</summary>
+    private void HookEditorEvents(DependencyObject root)
+    {
+        try
+        {
+            int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (_hookedEditorControls.Add(child))
+                {
+                    switch (child)
+                    {
+                        case System.Windows.Controls.TextBox tb:
+                            tb.TextChanged += (_, _) => QueuePreviewRefresh();
+                            break;
+                        case System.Windows.Controls.CheckBox cb:
+                            cb.Checked += (_, _) => QueuePreviewRefresh();
+                            cb.Unchecked += (_, _) => QueuePreviewRefresh();
+                            break;
+                        case System.Windows.Controls.ComboBox combo:
+                            combo.SelectionChanged += (_, _) => QueuePreviewRefresh();
+                            // Ручной ввод в редактируемой выпадашке: TextChanged всплывает от внутреннего TextBox шаблона.
+                            combo.AddHandler(System.Windows.Controls.TextBox.TextChangedEvent,
+                                new System.Windows.Controls.TextChangedEventHandler((_, _) => QueuePreviewRefresh()));
+                            break;
+                    }
+                }
+                HookEditorEvents(child);
+            }
+        }
+        catch { /* дерево могло быть ещё не построено — повторный проход случится при входе во вкладку */ }
+    }
+
+    private void QueuePreviewRefresh()
+    {
+        if (_editorLoading || _previewTimer == null) return;
+        _previewTimer.Stop();
+        _previewTimer.Start(); // дебаунс 90 мс: пачка событий слайдера = один redraw превью
+    }
+
+    private void RefreshPreviewNow()
+    {
+        if (_editorLoading || EditorPreview == null) return;
+        try
+        {
+            ReadEditorToTheme(_editorPreviewTheme);
+            EditorPreview.ApplyTheme(_editorPreviewTheme); // тот же контрол, что рисует реальную блокировку
+        }
+        catch { /* недозаполненные поля редактора превью не должны ронять окно */ }
+    }
+
+    private void RefreshAssetsCatalogUi()
+    {
+        FillAssetCombo(ThemeImagePathText, AssetsCatalog.ImageFiles);
+        FillAssetCombo(ThemeLockSoundText, AssetsCatalog.SoundFiles);
+        FillAssetCombo(ThemeUnlockSoundText, AssetsCatalog.SoundFiles);
+        FillAssetCombo(ThemeAlarmSoundText, AssetsCatalog.SoundFiles);
+    }
+
+    /// <summary>Выпадашка Assets: пустой пункт + имена файлов; текущее значение не теряем
+    /// (в теме может лежать имя файла или старый полный путь — Resolve разберётся).</summary>
+    private static void FillAssetCombo(System.Windows.Controls.ComboBox combo, IReadOnlyList<string> files)
+    {
+        string current = combo.Text;
+        combo.Items.Clear();
+        combo.Items.Add(string.Empty);
+        foreach (string file in files)
+            combo.Items.Add(Path.GetFileName(file));
+        combo.Text = current;
+    }
+
+    private void UpdateAssetsFolderText()
+    {
+        string text = $"Assets: {AssetsCatalog.PrimaryDir}";
+        var roots = AssetsCatalog.Roots;
+        if (roots.Count > 1) text += $"\n+ читается также: {roots[1]}";
+        AssetsFolderTextBlock.Text = text;
+    }
+
+    private void RefreshAssets_Click(object sender, RoutedEventArgs e)
+    {
+        AssetsCatalog.EnsureCreated();
+        RefreshAssetsCatalogUi();
+        UpdateAssetsFolderText();
+        Log($"Папка Assets: картинок {AssetsCatalog.ImageFiles.Count}, звуков {AssetsCatalog.SoundFiles.Count} (папка: {AssetsCatalog.PrimaryDir}).");
+    }
+
+    /// <summary>Скопировать выбранный пользователем файл в папку Assets программы
+    /// (если уже в Assets — вернуть имя). Возвращает значение для поля темы (имя файла).</summary>
+    private string ImportIntoAssets(string sourcePath)
+    {
+        try
+        {
+            string full = Path.GetFullPath(sourcePath);
+            string name = Path.GetFileName(full);
+            foreach (string root in AssetsCatalog.Roots)
+            {
+                if (string.Equals(Path.GetDirectoryName(full), root, StringComparison.OrdinalIgnoreCase))
+                    return name;
+            }
+
+            AssetsCatalog.EnsureCreated();
+            string dest = Path.Combine(AssetsCatalog.PrimaryDir, name);
+            if (File.Exists(dest))
+            {
+                // Не затираем чужой файл с тем же именем — добавляем суффикс.
+                string baseName = Path.GetFileNameWithoutExtension(name);
+                string ext = Path.GetExtension(name);
+                int n = 2;
+                while (File.Exists(dest))
+                    dest = Path.Combine(AssetsCatalog.PrimaryDir, $"{baseName} ({n++}){ext}");
+            }
+            File.Copy(full, dest);
+            return Path.GetFileName(dest);
+        }
+        catch
+        {
+            return sourcePath; // не вышло скопировать — пусть тема хранит полный путь, Resolve его найдёт
+        }
     }
 
     private void ThemeSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -738,18 +914,21 @@ public partial class MainWindow : Window
             ? $"{(int)Math.Round(s.Value * 100)}%"
             : s.Name.Contains("Angle") ? $"{(int)Math.Round(s.Value)}°"
             : $"{(int)Math.Round(s.Value)}";
+        QueuePreviewRefresh();
     }
 
     private System.Windows.Media.MediaPlayer? _soundPlayer;
 
     private void PlaySound(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        // Имя файла ищем в папке Assets; полный путь — как есть (AssetsCatalog.Resolve).
+        string? resolved = AssetsCatalog.Resolve(path);
+        if (resolved == null) return;
         try
         {
             _soundPlayer?.Close();
             _soundPlayer = new System.Windows.Media.MediaPlayer();
-            _soundPlayer.Open(new Uri(Path.GetFullPath(path)));
+            _soundPlayer.Open(new Uri(Path.GetFullPath(resolved)));
             _soundPlayer.Play();
         }
         catch (Exception ex)
@@ -762,14 +941,39 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = "Звуки|*.mp3;*.wav|Все файлы|*.*",
-            Title = "Выберите свой звук",
+            Filter = "Звуки|*.mp3;*.wav;*.ogg;*.m4a|Все файлы|*.*",
+            Title = "Выберите свой звук (скопируется в папку Assets)",
         };
         if (dlg.ShowDialog() != true) return;
+        string stored = ImportIntoAssets(dlg.FileName);
+        RefreshAssetsCatalogUi();
         string tag = (sender as Button)?.Tag?.ToString() ?? "";
-        if (tag == "lock") ThemeLockSoundText.Text = dlg.FileName;
-        else if (tag == "unlock") ThemeUnlockSoundText.Text = dlg.FileName;
-        else if (tag == "alarm") ThemeAlarmSoundText.Text = dlg.FileName;
+        if (tag == "lock") ThemeLockSoundText.Text = stored;
+        else if (tag == "unlock") ThemeUnlockSoundText.Text = stored;
+        else if (tag == "alarm") ThemeAlarmSoundText.Text = stored;
+        QueuePreviewRefresh();
+    }
+
+    private void BrowseImage_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.gif|Все файлы|*.*",
+            Title = "Выберите картинку фона (скопируется в папку Assets)",
+        };
+        if (dlg.ShowDialog() != true) return;
+        string stored = ImportIntoAssets(dlg.FileName);
+        RefreshAssetsCatalogUi();
+        ThemeImagePathText.Text = stored;
+        if (ThemeBgTypeCombo.SelectedItem is ComboBoxItem item && item.Tag as string == "0")
+        {
+            // Сразу переключить тип фона на «Картинка», чтобы было видно в превью.
+            foreach (ComboBoxItem ci in ThemeBgTypeCombo.Items)
+            {
+                if (ci.Tag as string == "2") { ThemeBgTypeCombo.SelectedItem = ci; break; }
+            }
+        }
+        QueuePreviewRefresh();
     }
 
     private void TestSound_Click(object sender, RoutedEventArgs e)
@@ -820,15 +1024,6 @@ public partial class MainWindow : Window
         {
             ResetBtn.IsEnabled = true;
         }
-    }
-
-    private void ThemePreview_Click(object sender, RoutedEventArgs e)
-    {
-        var t = SelectedTheme() ?? Cfg.GetSelectedTheme();
-        var preview = CloneTheme(t);
-        ReadEditorToTheme(preview);
-        var w = new LockWindow(preview, preview: true, pinVerifier: null);
-        w.Show();
     }
 
     // ================= телефон / релей =================
@@ -1035,14 +1230,17 @@ public partial class MainWindow : Window
         try
         {
             var current = Version.TryParse(Cfg.AppVersion, out var v) ? v : new Version(0, 0, 0, 0);
-            var info = await UpdateService.CheckAsync(current);
+            var result = await UpdateService.CheckAsync(current);
             Cfg.LastUpdateCheckUtc = DateTime.UtcNow;
             _configService!.Save();
-            if (info == null)
+            if (result.Status != UpdateCheckStatus.UpdateAvailable || result.Info == null)
             {
-                UpdateResultText.Text = $"Установлена последняя версия ({Cfg.AppVersion}).";
+                UpdateResultText.Text = result.Status == UpdateCheckStatus.UpToDate
+                    ? $"Установлена последняя версия ({Cfg.AppVersion})."
+                    : result.Message ?? "Не удалось проверить обновления. Попробуйте позже.";
                 return;
             }
+            var info = result.Info;
 
             var confirm = MessageBox.Show(this,
                 $"Доступна версия {info.Tag}.\n\nСкачать и установить сейчас? Приложение перезапустится, настройки и привязка телефона сохранятся.",
@@ -1063,7 +1261,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateResultText.Text = $"Не удалось проверить/установить обновления: {ex.Message}";
+            Log($"Проверка/установка обновлений не удалась: {ex.Message}");
+            UpdateResultText.Text = "Не удалось проверить/установить обновления (детали — в журнале). Попробуйте позже.";
         }
     }
 }

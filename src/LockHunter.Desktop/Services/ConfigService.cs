@@ -18,12 +18,12 @@ public sealed class AppConfig
     public string? PairingId { get; set; }
     public string? PairingCode { get; set; }
     public string? PairingSecretBase64 { get; set; }
-    public string? PinSaltBase64 { get; set; }
-    public string? PinHashBase64 { get; set; }
+    // Аварийного PIN на ПК больше нет (удалён в v1.2.0.4): старые поля PinSaltBase64/PinHashBase64
+    // из config.json просто игнорируются при загрузке и исчезают при следующей записи.
     public List<LockTheme> CustomThemes { get; set; } = new();
     public Guid? SelectedThemeId { get; set; }
     public string SelectedThemeName { get; set; } = "Tactical HUD";
-    public string AppVersion { get; set; } = "1.2.0.3";
+    public string AppVersion { get; set; } = "1.2.0.4";
     /// <summary>Когда последний раз проверяли обновления (авто-проверка не чаще раза в сутки).</summary>
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
 

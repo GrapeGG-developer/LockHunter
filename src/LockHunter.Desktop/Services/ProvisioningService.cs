@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using LockHunter.Core.Crypto;
+using System.Runtime.InteropServices;
 using LockHunter.Core.Format;
 using LockHunter.Core.Fs;
+using Microsoft.Win32.SafeHandles;
 
 namespace LockHunter.Desktop.Services;
 
@@ -11,12 +13,28 @@ public sealed record KeyDetectedInfo(string DriveLetter, Guid VolumeGuid, string
 public sealed record ProvisionResult(Guid VolumeGuid, Guid KeyId, string Fingerprint, string DriveLetter);
 
 /// <summary>
-/// Прошивка USB-ключа и чтение LHFS с сырого тома Windows (\\.\X:).
-/// Требует прав администратора (см. app.manifest).
+/// Прошивка USB-ключа и чтение LHFS напрямую с физического диска (\\.\PhysicalDriveN),
+/// минуя файловую систему тома: открытие тома \\.\X: с записью на ряде систем отдавало
+/// ERROR_INVALID_PARAMETER («Параметр задан неверно. : '\D:'», v1.2.0.3 и раньше).
+/// Номер диска уточняется через IOCTL_STORAGE_GET_DEVICE_NUMBER, размер — через
+/// IOCTL_DISK_GET_LENGTH_INFO, перед записью том блокируется и размонтируется,
+/// а его handle удерживается до конца записи. Требует прав администратора.
 /// </summary>
 public static class ProvisioningService
 {
     public const string HunterFileName = "LOCK.HUNTER";
+
+    private const uint IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x2D108;
+    private const uint IOCTL_DISK_GET_LENGTH_INFO = 0x000700E4;
+    private const uint FSCTL_LOCK_VOLUME = 0x90018;
+    private const uint FSCTL_DISMOUNT_VOLUME = 0x90020;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(
+        SafeFileHandle hDevice, uint dwIoControlCode,
+        IntPtr lpInBuffer, uint nInBufferSize,
+        byte[] lpOutBuffer, uint nOutBufferSize,
+        out uint lpBytesReturned, IntPtr lpOverlapped);
 
     public static IReadOnlyList<DriveInfo> GetRemovableDrives()
     {
@@ -35,7 +53,7 @@ public static class ProvisioningService
     /// </summary>
     public static ProvisionResult Provision(string driveLetter, string deviceName)
     {
-        driveLetter = driveLetter.Trim().TrimEnd(':').ToUpperInvariant();
+        driveLetter = SanitizeLetter(driveLetter);
         var drive = new DriveInfo(driveLetter + ":\\");
         if (drive.DriveType != DriveType.Removable)
             throw new InvalidOperationException("Выбран не съёмный носитель. Прошивка разрешена только для USB-флешек.");
@@ -44,11 +62,15 @@ public static class ProvisioningService
         if (driveLetter.Equals(systemLetter, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
-        string volumePath = $@"\\.\{driveLetter}:";
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.3" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.4" };
 
-        using var stream = new FileStream(volumePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-        using (var fs = HunterFileSystem.Create(stream, leaveOpen: true))
+        // Блокируем том на всё время сырой записи (handle закрывается после using-блока → Windows смонтирует том обратно).
+        using var volumeLock = TryLockAndDismountVolume(driveLetter);
+        using var stream = OpenRawDevice(driveLetter, write: true);
+        long length = TryGetDeviceLength(stream) ?? throw new InvalidOperationException(
+            $"Не удалось определить размер носителя {driveLetter}:. Закройте окна Проводника для этого диска и попробуйте ещё раз.");
+
+        using (var fs = HunterFileSystem.Create(stream, length, leaveOpen: true))
         {
             key.VolumeGuid = fs.VolumeGuid;
             byte[] hunter = HunterFormat.Create(key);
@@ -65,7 +87,7 @@ public static class ProvisioningService
     /// </summary>
     public static void ResetToNormal(string driveLetter)
     {
-        driveLetter = driveLetter.Trim().TrimEnd(':').ToUpperInvariant();
+        driveLetter = SanitizeLetter(driveLetter);
         var drive = new DriveInfo(driveLetter + ":\\");
         if (drive.DriveType != DriveType.Removable)
             throw new InvalidOperationException("Выбран не съёмный носитель.");
@@ -91,15 +113,18 @@ public static class ProvisioningService
     }
 
     /// <summary>
-    /// Попытаться прочитать ключ с тома. null = не наш носитель / нет доступа / чужая подпись.
+    /// Попытаться прочитать ключ с носителя (физический диск, фолбэк — том). null = не наш носитель / нет доступа / чужая подпись.
     /// expectedFingerprint: если задан конфигом, чужой (хоть и валидный) ключ не засчитывается.
     /// </summary>
     public static KeyDetectedInfo? TryReadKeyInfo(string driveLetter, string? expectedFingerprint)
     {
+        string letter;
+        try { letter = SanitizeLetter(driveLetter); }
+        catch { return null; }
+
         try
         {
-            string volumePath = $@"\\.\{driveLetter.Trim().TrimEnd(':')}:";
-            using var stream = new FileStream(volumePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = OpenRawDevice(letter, write: false);
             using var fs = HunterFileSystem.Open(stream, leaveOpen: true);
 
             if (!fs.Files.Any(f => f.Name.Equals(HunterFileName, StringComparison.OrdinalIgnoreCase)))
@@ -115,12 +140,107 @@ public static class ProvisioningService
                 !fp.Equals(expectedFingerprint, StringComparison.OrdinalIgnoreCase))
                 return null;
 
-            return new KeyDetectedInfo(driveLetter.Trim().TrimEnd(':').ToUpperInvariant(), fs.VolumeGuid, fp);
+            return new KeyDetectedInfo(letter, fs.VolumeGuid, fp);
         }
         catch
         {
             // Не LHFS, нет прав, носитель занят — для вотчера это просто "не ключ".
             return null;
         }
+    }
+
+    // ================= доступ к сырому устройству =================
+
+    private static string SanitizeLetter(string? s)
+    {
+        string v = (s ?? string.Empty).Trim().TrimEnd(':', '\\', '/').ToUpperInvariant();
+        if (v.Length == 0 || !char.IsAsciiLetterUpper(v[0]))
+            throw new ArgumentException($"Некорректная буква диска: '{s}'. Выберите носитель из списка.");
+        return v[..1];
+    }
+
+    /// <summary>Открыть устройство: сначала физический диск (номер — через IOCTL по тому), фолбэк — сам том.</summary>
+    private static FileStream OpenRawDevice(string letter, bool write)
+    {
+        string volumePath = $@"\\.\{letter}:";
+        string path = TryGetPhysicalDrivePath(volumePath) ?? volumePath;
+        try
+        {
+            return new FileStream(path, FileMode.Open,
+                write ? FileAccess.ReadWrite : FileAccess.Read, FileShare.ReadWrite);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            string code = ex is Win32Exception we ? we.NativeErrorCode.ToString() : ex.HResult.ToString("X8");
+            throw new InvalidOperationException(
+                $"Не удалось открыть носитель {letter}: (код {code}) {ex.Message}. Устройство: {path}. " +
+                "Закройте окна Проводника для этого диска, завершите программы, использующие флешку, " +
+                "не вынимайте носитель и запустите LockHunter от администратора.", ex);
+        }
+    }
+
+    /// <summary>Номер физического диска тома через IOCTL_STORAGE_GET_DEVICE_NUMBER (read-only handle тома).</summary>
+    private static string? TryGetPhysicalDrivePath(string volumePath)
+    {
+        try
+        {
+            using var vol = new FileStream(volumePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] buf = new byte[12]; // STORAGE_DEVICE_NUMBER: DeviceType, DeviceNumber, PartitionNumber
+            if (DeviceIoControl(vol.SafeFileHandle, IOCTL_STORAGE_GET_DEVICE_NUMBER,
+                    IntPtr.Zero, 0, buf, (uint)buf.Length, out uint ret, IntPtr.Zero) && ret >= 12)
+            {
+                uint number = BitConverter.ToUInt32(buf, 4);
+                return $@"\\.\PhysicalDrive{number}";
+            }
+        }
+        catch { /* фолбэк — работаем через том */ }
+        return null;
+    }
+
+    /// <summary>Размер устройства: IOCTL_DISK_GET_LENGTH_INFO, фолбэк — Stream.Length.</summary>
+    private static long? TryGetDeviceLength(FileStream stream)
+    {
+        try
+        {
+            byte[] buf = new byte[8]; // GET_LENGTH_INFORMATION.Length (Int64 LE)
+            if (DeviceIoControl(stream.SafeFileHandle, IOCTL_DISK_GET_LENGTH_INFO,
+                    IntPtr.Zero, 0, buf, (uint)buf.Length, out uint ret, IntPtr.Zero) && ret >= 8)
+            {
+                long len = BitConverter.ToInt64(buf, 0);
+                if (len > 0) return len;
+            }
+        }
+        catch { /* фолбэк ниже */ }
+
+        try
+        {
+            long len = stream.Length;
+            return len > 0 ? len : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Best effort: заблокировать и размонтировать том перед записью сырого диска.
+    /// Возвращает открытый handle — КРИТИЧНО держать его открытым до конца записи,
+    /// иначе Windows смонтирует том обратно посреди прошивки. null = не вышло (продолжаем без блокировки).
+    /// </summary>
+    private static FileStream? TryLockAndDismountVolume(string letter)
+    {
+        try
+        {
+            var vol = new FileStream($@"\\.\{letter}:", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            bool locked = DeviceIoControl(vol.SafeFileHandle, FSCTL_LOCK_VOLUME,
+                IntPtr.Zero, 0, Array.Empty<byte>(), 0, out _, IntPtr.Zero);
+            if (locked)
+            {
+                DeviceIoControl(vol.SafeFileHandle, FSCTL_DISMOUNT_VOLUME,
+                    IntPtr.Zero, 0, Array.Empty<byte>(), 0, out _, IntPtr.Zero);
+                return vol;
+            }
+            vol.Dispose();
+            return null;
+        }
+        catch { return null; }
     }
 }

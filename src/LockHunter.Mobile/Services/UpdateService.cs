@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -7,30 +8,67 @@ namespace LockHunter.Mobile.Services;
 public sealed record MobileUpdateInfo(string Version, string ApkUrl, string PageUrl);
 
 /// <summary>
-/// Обновления Android-версии (v1.2.0.3+): проверка последнего релиза на GitHub,
-/// сравнение версий и скачивание APK прямо в приложении — без ручного
-/// скачивания архива с сайта каждый раз. Установку поверх существующей
-/// версии обеспечивает стабильная подпись сборки (секрет репозитория).
+/// Обновления Android-версии: проверка последнего релиза, сравнение версий и
+/// скачивание APK прямо в приложении — без ручного скачивания архива с сайта
+/// каждый раз. Установку поверх существующей версии обеспечивает стабильная
+/// подпись сборки (секрет репозитория).
+/// Основной путь проверки (v1.2.0.4) — редирект github.com/releases/latest → тег:
+/// не тратит квоту api.github.com (иначе 403 rate limit), API — только фолбэк.
 /// </summary>
 public static class UpdateService
 {
+    private const string Repo = "GrapeGG-developer/LockHunter";
+    private const string WebBase = "https://github.com/" + Repo;
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient NoRedirect = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(15),
+    };
     private static readonly HttpClient DownloadHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     static UpdateService()
     {
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("LockHunter-Android-Updater");
+        NoRedirect.DefaultRequestHeaders.UserAgent.ParseAdd("LockHunter-Android-Updater");
         DownloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LockHunter-Android-Updater");
     }
 
-    /// <summary>(Info != null — есть обновление; CheckedOk — GitHub ответил).</summary>
+    /// <summary>(Info != null — есть обновление; CheckedOk — удалось проверить вообще).
+    /// Ошибки сети/403 не бросают исключений — просто CheckedOk=false.</summary>
     public static async Task<(MobileUpdateInfo? Info, bool CheckedOk)> CheckAsync(
         string currentVersion, CancellationToken ct = default)
     {
+        bool currentOk = Version.TryParse(currentVersion, out var current);
+
+        // --- основной путь: 302 /releases/latest → /releases/tag/vX ---
+        try
+        {
+            using var resp = await NoRedirect.GetAsync(WebBase + "/releases/latest", ct);
+            if (resp.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.MovedPermanently
+                    or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            {
+                string? location = resp.Headers.Location?.ToString();
+                string? tag = location?.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+                if (!string.IsNullOrEmpty(tag) && Version.TryParse(tag.TrimStart('v'), out var latest))
+                {
+                    if (!currentOk || latest <= current)
+                        return (null, true);
+                    string apk = $"{WebBase}/releases/download/{tag}/LockHunter-{tag}.apk";
+                    return (new MobileUpdateInfo(tag.TrimStart('v'), apk, location!), true);
+                }
+            }
+        }
+        catch
+        {
+            // пробуем API ниже
+        }
+
+        // --- фолбэк: GitHub REST API ---
         try
         {
             using var resp = await Http.GetAsync(
-                "https://api.github.com/repos/GrapeGG-developer/LockHunter/releases/latest", ct);
+                $"https://api.github.com/repos/{Repo}/releases/latest", ct);
             if (!resp.IsSuccessStatusCode) return (null, false);
 
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
@@ -38,8 +76,8 @@ public static class UpdateService
             string tag = root.GetProperty("tag_name").GetString() ?? "";
             string ver = tag.TrimStart('v');
             if (!Version.TryParse(ver, out var latest) ||
-                !Version.TryParse(currentVersion, out var current) ||
-                latest <= current)
+                !Version.TryParse(currentVersion, out var cur) ||
+                latest <= cur)
             {
                 return (null, true);
             }
@@ -58,7 +96,8 @@ public static class UpdateService
                     }
                 }
             }
-            return apk == null ? (null, true) : (new MobileUpdateInfo(ver, apk, page), true);
+            apk ??= $"{WebBase}/releases/download/{tag}/LockHunter-{tag}.apk";
+            return (new MobileUpdateInfo(ver, apk, page), true);
         }
         catch
         {

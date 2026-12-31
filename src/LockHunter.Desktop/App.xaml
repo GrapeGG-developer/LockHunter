@@ -125,6 +125,16 @@
             <Setter Property="BorderBrush" Value="#FDE68A" />
         </Style>
 
+        <!-- Кнопки редактора тем (v1.2.0.4): циановый градиент, крупнее и жирнее -->
+        <Style x:Key="EditorButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
+            <Setter Property="Background" Value="{StaticResource CyanGradient}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="BorderBrush" Value="#67E8F9" />
+            <Setter Property="Padding" Value="16,9" />
+        </Style>
+
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Margin" Value="8,3" />

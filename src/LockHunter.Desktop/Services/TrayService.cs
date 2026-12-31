@@ -5,12 +5,13 @@ using Application = System.Windows.Application;
 
 namespace LockHunter.Desktop.Services;
 
-/// <summary>Иконка в трее: открыть окно / заблокировать / выйти.</summary>
+/// <summary>Иконка в трее: открыть окно / выйти. (Ручной блокировки из трея нет — v1.2.0.4:
+/// блокировка только по вытаскиванию ключа и только с привязанным телефоном.)</summary>
 public sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
 
-    public TrayService(Action showWindow, Action lockNow, Action exit)
+    public TrayService(Action showWindow, Action exit)
     {
         _icon = new Forms.NotifyIcon
         {
@@ -21,7 +22,6 @@ public sealed class TrayService : IDisposable
 
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Открыть LockHunter", null, (_, _) => showWindow());
-        menu.Items.Add("Заблокировать сейчас", null, (_, _) => lockNow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Выход", null, (_, _) => exit());
         _icon.ContextMenuStrip = menu;
@@ -41,7 +41,7 @@ public sealed class TrayService : IDisposable
 
     public void SetStatus(bool keyPresent, bool locked)
     {
-        string text = locked ? "LockHunter: ЗАБЛОКИРОВАНО"
+        string text = locked ? "LockHunter: ЗАБЛОКОВАНО"
             : keyPresent ? "LockHunter: ключ на месте"
             : "LockHunter: нет ключа";
         // NotifyIcon.Text ограничен 63 символами.

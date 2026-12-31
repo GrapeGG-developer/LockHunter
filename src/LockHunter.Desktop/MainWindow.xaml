@@ -1,7 +1,8 @@
 <Window x:Class="LockHunter.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LockHunter" Width="1020" Height="660" MinWidth="900" MinHeight="560"
+        xmlns:v="clr-namespace:LockHunter.Desktop.Views"
+        Title="LockHunter" Width="1320" Height="760" MinWidth="1120" MinHeight="600"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI" Closing="MainWindow_Closing">
     <Grid>
@@ -29,7 +30,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.2.0.3" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.2.0.4" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>
@@ -51,7 +52,6 @@
                 <ListBox x:Name="StatusDrivesList" Height="104" Background="{StaticResource PanelBrush2}" Foreground="{StaticResource TextBrush}" BorderBrush="#2A3646" />
                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                     <Button Content="Обновить список" Style="{StaticResource DarkButton}" Click="RefreshDrives_Click" />
-                    <Button Content="Заблокировать сейчас (тест)" Style="{StaticResource DarkButton}" Click="LockNow_Click" />
                 </StackPanel>
                 <TextBlock Text="Привязанный ключ" Style="{StaticResource LabelText}" />
                 <TextBlock x:Name="VolumeGuidText" Style="{StaticResource ValueText}" FontFamily="Consolas" />
@@ -85,8 +85,9 @@
             <!-- ===== Темы ===== -->
             <Grid x:Name="ThemesPanel" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="240" />
+                    <ColumnDefinition Width="210" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="400" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,12,0">
                     <TextBlock Text="Темы заставки" Style="{StaticResource LabelText}" />
@@ -117,8 +118,11 @@
                             <TextBox x:Name="ThemeGradientFromText" Style="{StaticResource DarkTextBox}" Width="170" Text="#0B0E12" />
                             <TextBox x:Name="ThemeGradientToText" Style="{StaticResource DarkTextBox}" Width="170" Text="#0E2A33" />
                         </StackPanel>
-                        <TextBlock Text="Путь к картинке фона" Style="{StaticResource LabelText}" />
-                        <TextBox x:Name="ThemeImagePathText" Style="{StaticResource DarkTextBox}" />
+                        <TextBlock Text="Картинка фона — файлы из папки Assets (или Файл… — скопируется туда же)" Style="{StaticResource LabelText}" />
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="ThemeImagePathText" Width="330" Height="34" VerticalContentAlignment="Center" IsEditable="True" />
+                            <Button Content="📂 Файл…" Style="{StaticResource EditorButton}" Click="BrowseImage_Click" />
+                        </StackPanel>
                         <TextBlock Text="Заголовок / подзаголовок / свой текст" Style="{StaticResource LabelText}" />
                         <TextBox x:Name="ThemeTitleText" Style="{StaticResource DarkTextBox}" Text="LockHunter" />
                         <TextBox x:Name="ThemeSubtitleText" Style="{StaticResource DarkTextBox}" Text="Компьютер заблокирован" />
@@ -204,28 +208,43 @@
                             <CheckBox x:Name="ThemeGlowCheck" Content="Неоновое свечение заголовка" Style="{StaticResource DarkCheckBox}" />
                             <CheckBox x:Name="ThemeSecondsCheck" Content="Часы с секундами" Style="{StaticResource DarkCheckBox}" />
                         </StackPanel>
-                        <TextBlock Text="Свои звуки: блокировка / разблокировка / тревога при вытаскивании (mp3/wav)" Style="{StaticResource LabelText}" />
+                        <TextBlock Text="Свои звуки — из папки Assets: блокировка / разблокировка / тревога при вытаскивании (mp3/wav)" Style="{StaticResource LabelText}" />
                         <StackPanel Orientation="Horizontal">
-                            <TextBox x:Name="ThemeLockSoundText" Style="{StaticResource DarkTextBox}" Width="330" />
-                            <Button Content="Файл" Style="{StaticResource DarkButton}" Tag="lock" Click="BrowseSound_Click" />
+                            <ComboBox x:Name="ThemeLockSoundText" Width="330" Height="34" VerticalContentAlignment="Center" IsEditable="True" />
+                            <Button Content="📂 Файл…" Style="{StaticResource DarkButton}" Tag="lock" Click="BrowseSound_Click" />
                             <Button Content="▶" Style="{StaticResource DarkButton}" Tag="lock" Click="TestSound_Click" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <TextBox x:Name="ThemeUnlockSoundText" Style="{StaticResource DarkTextBox}" Width="330" />
-                            <Button Content="Файл" Style="{StaticResource DarkButton}" Tag="unlock" Click="BrowseSound_Click" />
+                            <ComboBox x:Name="ThemeUnlockSoundText" Width="330" Height="34" VerticalContentAlignment="Center" IsEditable="True" />
+                            <Button Content="📂 Файл…" Style="{StaticResource DarkButton}" Tag="unlock" Click="BrowseSound_Click" />
                             <Button Content="▶" Style="{StaticResource DarkButton}" Tag="unlock" Click="TestSound_Click" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <TextBox x:Name="ThemeAlarmSoundText" Style="{StaticResource DarkTextBox}" Width="330" />
-                            <Button Content="Файл" Style="{StaticResource DarkButton}" Tag="alarm" Click="BrowseSound_Click" />
+                            <ComboBox x:Name="ThemeAlarmSoundText" Width="330" Height="34" VerticalContentAlignment="Center" IsEditable="True" />
+                            <Button Content="📂 Файл…" Style="{StaticResource DarkButton}" Tag="alarm" Click="BrowseSound_Click" />
                             <Button Content="▶" Style="{StaticResource DarkButton}" Tag="alarm" Click="TestSound_Click" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Content="Сохранить тему" Style="{StaticResource DarkButton}" Click="ThemeSave_Click" />
-                            <Button Content="Предпросмотр заставки" Style="{StaticResource AccentButton}" Click="ThemePreview_Click" />
-                        </StackPanel>
+                        <TextBlock Margin="0,10,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                   Text="Сохранить / Применить — кнопки под рамкой живого предпросмотра справа. Всё в редакторе меняется визуально и сразу видно в предпросмотре." />
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- ===== Живой предпросмотр (v1.2.0.4): тот же LockScreenView, что и реальная блокировка ===== -->
+                <StackPanel Grid.Column="2" Margin="12,0,0,0">
+                    <TextBlock Text="👁 Живой предпросмотр — как будет выглядеть блокировка" FontSize="15" FontWeight="Bold"
+                               Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" />
+                    <Border CornerRadius="12" BorderBrush="#3B4B74" BorderThickness="1" Margin="0,6,0,0" Background="#0B0E12">
+                        <v:LockScreenView x:Name="EditorPreview" Height="210" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="💾 Сохранить тему" Style="{StaticResource EditorButton}" Click="ThemeSave_Click" />
+                        <Button Content="▶ Применить тему" Style="{StaticResource AccentButton}" Click="ThemeApply_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="AssetsFolderTextBlock" Style="{StaticResource ValueText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+                    <Button Content="↻ Обновить список Assets" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Click="RefreshAssets_Click" />
+                    <TextBlock Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="4,6,4,0"
+                               Text="Папка Assets создаётся автоматически рядом с программой (в архиве релиза она уже есть — рядом с папкой Desktop). Положите туда любые картинки и звуки — редактор тем и заставка блокировки подхватят их сами, полные пути вводить не нужно." />
+                </StackPanel>
             </Grid>
 
             <!-- ===== Телефон ===== -->
@@ -265,7 +284,7 @@
                         <Slider x:Name="GraceSlider" Width="260" Minimum="0" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Value="2" ValueChanged="GraceSlider_ValueChanged" />
                         <TextBlock x:Name="GraceValueText" Style="{StaticResource ValueText}" Text="2 сек" />
                     </StackPanel>
-                    <TextBlock Text="Разблокировка — ТОЛЬКО прошитой флешкой или телефоном. PIN отключён (v1.2.0.0): чтобы случайно не закрыться без телефона и ключа, блокировка вообще не включится, пока телефон не привязан." Style="{StaticResource ValueText}" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Text="Разблокировка — ТОЛЬКО прошитой флешкой или кнопкой в телефоне. Аварийного PIN на ПК больше нет (удалён в v1.2.0.4): чтобы случайно не закрыться без телефона и ключа, блокировка вообще не включится, пока телефон не привязан." Style="{StaticResource ValueText}" Foreground="{StaticResource MutedBrush}" />
                     <Button Content="Проверить обновления (GitHub Releases)" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Margin="4,14,4,4" Click="CheckUpdates_Click" />
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource ValueText}" TextWrapping="Wrap" />
                     <TextBlock Text="Файл конфигурации" Style="{StaticResource LabelText}" />

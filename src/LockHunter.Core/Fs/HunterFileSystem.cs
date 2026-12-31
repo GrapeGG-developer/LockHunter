@@ -48,12 +48,20 @@ public sealed class HunterFileSystem : IDisposable
 
     // ---------- Создание / открытие ----------
 
-    public static HunterFileSystem Create(Stream stream, int blockSize = DefaultBlockSize, bool leaveOpen = false)
+    public static HunterFileSystem Create(Stream stream, int blockSize = DefaultBlockSize, bool leaveOpen = false) =>
+        Create(stream, stream.Length, leaveOpen, blockSize);
+
+    /// <summary>
+    /// Создание на потоке с явной длиной устройства. Для физических дисков
+    /// (\\.\PhysicalDriveN) вызывающий код сам определяет размер через IOCTL —
+    /// Stream.Length у device-потоков не всегда отдаёт размер диска.
+    /// </summary>
+    public static HunterFileSystem Create(Stream stream, long totalLengthBytes, bool leaveOpen = false, int blockSize = DefaultBlockSize)
     {
         if (blockSize != 512 && blockSize != 1024 && blockSize != 2048 && blockSize != 4096 && blockSize != 8192)
             throw new ArgumentException("Неподдерживаемый размер блока", nameof(blockSize));
 
-        long totalBlocks = stream.Length / blockSize;
+        long totalBlocks = totalLengthBytes / blockSize;
         if (totalBlocks < SuperblockBlocks + JournalBlocks + CatalogBlocks + 16)
             throw new ArgumentException("Носитель слишком мал");
 

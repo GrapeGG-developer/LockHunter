@@ -30,7 +30,7 @@ public static class CrashLog
             {
                 try
                 {
-                    string? ext = global::Android.OS.Environment.GetExternalStorageDirectory()?.AbsolutePath;
+                    string? ext = global::Android.OS.Environment.ExternalStorageDirectory?.AbsolutePath;
                     if (!string.IsNullOrEmpty(ext))
                         dir = Path.Combine(ext, "Android", "data", "com.lockhunter.app", "files");
                 }
@@ -114,7 +114,7 @@ public static class CrashLog
         catch { }
         try
         {
-            string? ext = global::Android.OS.Environment.GetExternalStorageDirectory()?.AbsolutePath;
+            string? ext = global::Android.OS.Environment.ExternalStorageDirectory?.AbsolutePath;
             if (!string.IsNullOrEmpty(ext))
                 dirs.Add(Path.Combine(ext, "Android", "data", "com.lockhunter.app", "files"));
         }

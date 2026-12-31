@@ -59,6 +59,8 @@ public partial class MainWindow : Window
     // Живой предпросмотр редактора тем (v1.2.0.4): дебаунс-таймер + переиспользуемая тема-скретч.
     private DispatcherTimer? _previewTimer;
     private bool _editorLoading;
+    private IReadOnlyList<UpdateComponent> _updateComponents = Array.Empty<UpdateComponent>();
+    private string? _updateTag;
     private readonly LockTheme _editorPreviewTheme = new();
 
     public MainWindow()
@@ -66,7 +68,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1208"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1209"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -601,6 +603,7 @@ public partial class MainWindow : Window
         ThemeShowDateCheck.IsChecked = t.ShowDate;
         ThemeUseLogoCheck.IsChecked = t.UseLogo;
         ThemeShowKeyStatusCheck.IsChecked = t.ShowKeyStatus;
+        ThemeShowUnlockHintCheck.IsChecked = t.ShowUnlockHint;
         ThemeLogoSizeSlider.Value = t.LogoSize;
         ThemeLogoOpacitySlider.Value = t.LogoOpacity;
         ThemeTitleSizeSlider.Value = t.TitleFontSize;
@@ -654,6 +657,7 @@ public partial class MainWindow : Window
         t.ShowDate = ThemeShowDateCheck.IsChecked == true;
         t.UseLogo = ThemeUseLogoCheck.IsChecked == true;
         t.ShowKeyStatus = ThemeShowKeyStatusCheck.IsChecked == true;
+        t.ShowUnlockHint = ThemeShowUnlockHintCheck.IsChecked == true;
         t.LogoSize = ThemeLogoSizeSlider.Value;
         t.LogoOpacity = ThemeLogoOpacitySlider.Value;
         t.TitleFontSize = ThemeTitleSizeSlider.Value;
@@ -708,6 +712,7 @@ public partial class MainWindow : Window
         ShowClock = t.ShowClock,
         ShowDate = t.ShowDate,
         ShowKeyStatus = t.ShowKeyStatus,
+        ShowUnlockHint = t.ShowUnlockHint,
         TitleFontSize = t.TitleFontSize,
         SubtitleFontSize = t.SubtitleFontSize,
         GradientAngle = t.GradientAngle,
@@ -825,7 +830,7 @@ public partial class MainWindow : Window
 
         foreach (var cb in new System.Windows.Controls.CheckBox[]
         {
-            ThemeShowClockCheck, ThemeShowDateCheck, ThemeUseLogoCheck, ThemeShowKeyStatusCheck,
+            ThemeShowClockCheck, ThemeShowDateCheck, ThemeUseLogoCheck, ThemeShowKeyStatusCheck, ThemeShowUnlockHintCheck,
             ThemeAutoColorCheck, ThemeScanlinesCheck, ThemeVignetteCheck, ThemePulseCheck,
             ThemeShineCheck, ThemeGlowCheck, ThemeSecondsCheck,
         })
@@ -1291,6 +1296,9 @@ public partial class MainWindow : Window
     }
 
 
+    private static string UpdateSizeText(UpdateComponent c) =>
+        c.Size > 0 ? $" ({c.Size / 1048576} МБ)" : "";
+
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         UpdateResultText.Text = "Проверка обновлений…";
@@ -1302,34 +1310,94 @@ public partial class MainWindow : Window
             _configService!.Save();
             if (result.Status != UpdateCheckStatus.UpdateAvailable || result.Info == null)
             {
+                UpdateDesktopText.Text = $"Программа: установлена последняя ({Cfg.AppVersion})";
+                UpdateRelayText.Text = "Relay (отдельный): актуальная версия в последнем релизе";
+                UpdateAndroidText.Text = "Приложение телефона: актуальная версия в последнем релизе";
+                UpdateDesktopBtn.IsEnabled = UpdateRelayBtn.IsEnabled = UpdateAndroidBtn.IsEnabled = false;
                 UpdateResultText.Text = result.Status == UpdateCheckStatus.UpToDate
                     ? $"Установлена последняя версия ({Cfg.AppVersion})."
                     : result.Message ?? "Не удалось проверить обновления. Попробуйте позже.";
                 return;
             }
+
             var info = result.Info;
-
-            var confirm = MessageBox.Show(this,
-                $"Доступна версия {info.Tag}.\n\nСкачать и установить сейчас? Приложение перезапустится, настройки и привязка телефона сохранятся.",
-                "Обновление LockHunter", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (confirm != MessageBoxResult.Yes)
-            {
-                UpdateResultText.Text = $"Доступна версия {info.Tag}: {info.PageUrl}";
-                return;
-            }
-
-            UpdateResultText.Text = $"Скачивание версии {info.Tag}… 0 МБ";
-            var progress = new Progress<long>(done =>
-                UpdateResultText.Text = $"Скачивание версии {info.Tag}… {done / 1048576} МБ");
-            string appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppDomain.CurrentDomain.BaseDirectory;
-            await UpdateService.DownloadAndInstallAsync(info, appDir, progress);
-            UpdateResultText.Text = "Обновление применено, перезапуск…";
-            ExitApp(); // bat-скрипт заменит файлы после выхода и запустит новую версию
+            _updateComponents = info.Components;
+            _updateTag = info.Tag;
+            UpdateDesktopText.Text = $"Программа: {Cfg.AppVersion} → {info.Tag}{UpdateSizeText(info.Components[0])}";
+            UpdateRelayText.Text = $"Relay (отдельный): → {info.Tag}{UpdateSizeText(info.Components[1])}";
+            UpdateAndroidText.Text = $"Приложение телефона: → {info.Tag} (скачивается сюда, установка — на телефоне)";
+            UpdateDesktopBtn.IsEnabled = UpdateRelayBtn.IsEnabled = UpdateAndroidBtn.IsEnabled = true;
+            UpdateResultText.Text = $"Доступна версия {info.Tag}. Нажмите «Обновить» у нужных компонентов — каждый обновляется независимо.";
         }
         catch (Exception ex)
         {
-            Log($"Проверка/установка обновлений не удалась: {ex.Message}");
-            UpdateResultText.Text = "Не удалось проверить/установить обновления (детали — в журнале). Попробуйте позже.";
+            Log($"Проверка обновлений не удалась: {ex.Message}");
+            UpdateResultText.Text = "Не удалось проверить обновления (детали — в журнале). Попробуйте позже.";
+        }
+    }
+
+    /// <summary>v1209: обновление одного выбранного компонента (программа / Relay / APK телефона).</summary>
+    private async void UpdateComponent_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string key) return;
+        var comp = _updateComponents.FirstOrDefault(c => c.Key == key);
+        if (comp == null || _updateTag == null)
+        {
+            UpdateResultText.Text = "Сначала нажмите «Проверить обновления».";
+            return;
+        }
+
+        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppDomain.CurrentDomain.BaseDirectory;
+        var progress = new Progress<long>(done =>
+            UpdateResultText.Text = $"Скачивание {comp.Title} ({_updateTag})… {done / 1048576} МБ");
+
+        btn.IsEnabled = false;
+        try
+        {
+            if (key == "desktop")
+            {
+                var confirm = MessageBox.Show(this,
+                    $"Обновить программу до {_updateTag}?\n\nПриложение перезапустится, настройки и привязка телефона сохранятся.",
+                    "Обновление LockHunter", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (confirm != MessageBoxResult.Yes) return;
+
+                var ver = Version.TryParse(_updateTag.TrimStart('v'), out var vv) ? vv : new Version(0, 0, 0, 0);
+                var info = new UpdateInfo(ver, _updateTag, comp.Url, "", _updateComponents);
+                UpdateResultText.Text = $"Скачивание программы {_updateTag}… 0 МБ";
+                await UpdateService.DownloadAndInstallAsync(info, exeDir, progress, comp.Sha256);
+                UpdateResultText.Text = "Обновление применено, перезапуск…";
+                ExitApp(); // bat-скрипт заменит файлы после выхода и запустит новую версию
+                return;
+            }
+
+            if (key == "relay")
+            {
+                UpdateResultText.Text = $"Скачивание Relay ({_updateTag})… 0 МБ";
+                string destDir = await UpdateService.InstallRelayAsync(comp, exeDir, progress);
+                string? exeName = Directory.EnumerateFiles(destDir, "*.exe").Select(Path.GetFileName).FirstOrDefault();
+                UpdateResultText.Text = $"Relay обновлён в папке {destDir}" +
+                    (exeName != null ? $" — запускайте {exeName} при необходимости." : ".");
+                Log($"Relay обновлён: {destDir}");
+                return;
+            }
+
+            // android: скачиваем APK на ПК, установка — на телефоне (или самообновлением в приложении телефона)
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LockHunter", "updates");
+            string apkDest = Path.Combine(dir, comp.FileName);
+            UpdateResultText.Text = $"Скачивание APK ({_updateTag})… 0 МБ";
+            await UpdateService.DownloadComponentAsync(comp, apkDest, progress);
+            UpdateResultText.Text = $"APK сохранён: {apkDest}. Передайте его на телефон и установите.";
+            Log($"Android APK скачан: {apkDest}");
+        }
+        catch (Exception ex)
+        {
+            Log($"Обновление компонента {key} не удалось: {ex.Message}");
+            UpdateResultText.Text = $"Не удалось обновить: {ex.Message} (детали — в журнале).";
+        }
+        finally
+        {
+            btn.IsEnabled = true;
         }
     }
 }

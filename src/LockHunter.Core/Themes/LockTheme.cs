@@ -40,6 +40,9 @@ public sealed class LockTheme
     public bool ClockSeconds { get; set; }
     public bool ShowDate { get; set; }
     public bool ShowKeyStatus { get; set; }
+    /// <summary>Подпись-подсказка внизу экрана блокировки («Вставьте прошитую флешку… или кнопкой в телефоне»).
+    /// По умолчанию ВЫКЛЮЧЕНА (v1209): подпись убрана с экрана блокировки, включить можно в редакторе тем.</summary>
+    public bool ShowUnlockHint { get; set; }
     public double TitleFontSize { get; set; } = 64;
     public double SubtitleFontSize { get; set; } = 20;
     public double CustomFontSize { get; set; } = 16;

@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         run: |
           $root = "publish/LockHunter-${{ github.ref_name }}-win-x64"
-          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -o "$root/Desktop"
+          dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -o "$root/Desktop"
           New-Item -ItemType Directory -Force "$root/Assets" | Out-Null
           Set-Content -Path "$root/Assets/README.txt" -Encoding UTF8 -Value @(
             "Папка Assets — сюда можно положить свои картинки (png/jpg/bmp/webp/gif) и звуки (mp3/wav/ogg/m4a).",
@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process "publish/LockHunter-${{ github.ref_name }}-win-x64/Desktop/LockHunter.exe" -PassThru
-          Start-Sleep -Seconds 8
+          Start-Sleep -Seconds 15
           $alive = -not $p.HasExited
           $log = Join-Path $env:LOCALAPPDATA "LockHunter\logs\lockhunter.log"
           $text = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
@@ -50,9 +50,32 @@ jobs:
           Write-Host "SMOKE OK: главное окно показано"
       - name: Публикация Relay (win-x64, self-contained, папка)
         run: |
-          dotnet publish src/LockHunter.Relay/LockHunter.Relay.csproj -c Release -r win-x64 --self-contained true -o publish/Relay
+          dotnet publish src/LockHunter.Relay/LockHunter.Relay.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -o publish/Relay
           Compress-Archive -Path publish/Relay -DestinationPath LockHunter.Relay-${{ github.ref_name }}-win-x64.zip
+      # Манифест компонентов для по-компонентного обновления (v1209): размеры + SHA-256.
+      - name: Сгенерировать update-manifest.json (компоненты и SHA-256)
+        shell: pwsh
+        run: |
+          $components = [ordered]@{}
+          foreach ($entry in @(
+            @{ Key = "desktop"; File = "LockHunter-${{ github.ref_name }}-win-x64.zip" },
+            @{ Key = "relay"; File = "LockHunter.Relay-${{ github.ref_name }}-win-x64.zip" }
+          )) {
+            $f = Get-Item $entry.File
+            $components[$entry.Key] = [ordered]@{
+              file = $entry.File
+              size = $f.Length
+              sha256 = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLowerInvariant()
+            }
+          }
+          $manifest = [ordered]@{
+            tag = "${{ github.ref_name }}"
+            generatedUtc = [DateTime]::UtcNow.ToString("o")
+            components = $components
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content update-manifest.json -Encoding UTF8
+          Get-Content update-manifest.json
       - name: Создать GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip LockHunter.Relay-${{ github.ref_name }}-win-x64.zip --title "LockHunter ${{ github.ref_name }}" --generate-notes
+        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip LockHunter.Relay-${{ github.ref_name }}-win-x64.zip update-manifest.json --title "LockHunter ${{ github.ref_name }}" --generate-notes

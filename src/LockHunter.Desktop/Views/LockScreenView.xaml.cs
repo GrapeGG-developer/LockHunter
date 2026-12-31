@@ -60,6 +60,8 @@ public partial class LockScreenView : UserControl
         CustomTextBlock.FontSize = _theme.CustomFontSize;
         ClockTextBlock.FontSize = _theme.ClockFontSize;
         KeyStatusTextBlock.Visibility = _theme.ShowKeyStatus ? Visibility.Visible : Visibility.Collapsed;
+        // Подпись-подсказка внизу — только если включена в теме (по умолчанию выключена, v1209).
+        HintTextBlock.Visibility = _theme.ShowUnlockHint ? Visibility.Visible : Visibility.Collapsed;
         KeyStatusTextBlock.Text = "Ключ LockHunter не обнаружен";
 
         // Шрифт / вес / свечение заголовка

@@ -59,7 +59,7 @@
 
                 <!-- Подсказка внизу: разблокировка ТОЛЬКО флешкой или кнопкой в телефоне (PIN удалён в v1.2.0.4) -->
                 <TextBlock x:Name="HintTextBlock" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                           Margin="0,0,0,42" Foreground="#93A0BC" TextAlignment="Center" TextWrapping="Wrap"
+                           Margin="0,0,0,42" Foreground="#93A0BC" TextAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed"
                            Text="Вставьте прошитую флешку LockHunter или подтвердите разблокировку кнопкой в телефоне" />
             </Grid>
         </Viewbox>

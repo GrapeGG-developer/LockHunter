@@ -3,12 +3,26 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace LockHunter.Desktop.Services;
 
+/// <summary>Один компонент обновления релиза (v1209: компоненты обновляются независимо).</summary>
+/// <param name="Key">desktop | relay | android</param>
+/// <param name="Title">Человеческое название для UI.</param>
+/// <param name="FileName">Имя ассета в релизе.</param>
+/// <param name="Url">Прямая ссылка на скачивание.</param>
+/// <param name="Size">Размер в байтах (0 — неизвестен).</param>
+/// <param name="Sha256">Контрольная сумма из update-manifest.json (null — не проверяем).</param>
+public sealed record UpdateComponent(string Key, string Title, string FileName, string Url, long Size, string? Sha256);
+
 /// <summary>Информация о доступном обновлении из GitHub Releases.</summary>
-public sealed record UpdateInfo(Version Version, string Tag, string ZipUrl, string PageUrl);
+public sealed record UpdateInfo(Version Version, string Tag, string ZipUrl, string PageUrl,
+    IReadOnlyList<UpdateComponent> Components)
+{
+    public UpdateComponent? DesktopComponent => Components.FirstOrDefault(c => c.Key == "desktop");
+}
 
 /// <summary>Итог проверки обновлений: HTTP-ошибки (403/429/offline) НЕ выбрасываются исключением,
 /// а возвращаются статусом с человеческим сообщением (фикс v1.2.0.4: раньше юзер видел сырой
@@ -25,13 +39,18 @@ public enum UpdateCheckStatus
 public sealed record UpdateCheckResult(UpdateCheckStatus Status, UpdateInfo? Info, string? Message);
 
 /// <summary>
-/// Система обновлений десктопа: проверка последнего релиза, скачивание zip в фоне
-/// и самообновление с перезапуском через bat-скрипт (файлы заменяются после выхода
-/// процесса, затем приложение стартует снова). Конфиг в %LocalAppData% при обновлении
-/// не трогается — привязка и темы сохраняются.
+/// Система обновлений десктопа (v1209 — по компонентам):
+/// проверка последнего релиза, скачивание выбранного компонента в фоне
+/// (программа Desktop / отдельный Relay / APK телефона — независимо),
+/// контрольная сумма SHA-256 по update-manifest.json релиза, самообновление
+/// программы с перезапуском через bat-скрипт (файлы заменяются после выхода
+/// процесса, затем приложение стартует снова). Конфиг в %LocalAppData% при
+/// обновлении не трогается — привязка и темы сохраняются.
 ///
 /// Проверка v1.2.0.4+: основной путь — редирект github.com/releases/latest → тег
 /// (НЕ тратит квоту api.github.com, из-за которой был 403), API — только фолбэк.
+/// Манифест компонентов (размеры + SHA-256) тянется с обычного download-URL релиза,
+/// тоже без API-квоты; если манифеста нет (старые релизы) — детерминированные URL.
 /// </summary>
 public static class UpdateService
 {
@@ -52,6 +71,52 @@ public static class UpdateService
         DownloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LockHunter-Updater");
     }
 
+    /// <summary>Собрать компоненты релиза по тегу: сначала пробуем update-manifest.json
+    /// (размеры + SHA-256 для desktop/relay), иначе — детерминированные имена файлов.</summary>
+    private static async Task<IReadOnlyList<UpdateComponent>> BuildComponentsAsync(string tag, CancellationToken ct)
+    {
+        string baseDl = $"{WebBase}/releases/download/{tag}";
+        string desktopFile = $"LockHunter-{tag}-win-x64.zip";
+        string relayFile = $"LockHunter.Relay-{tag}-win-x64.zip";
+        long desktopSize = 0, relaySize = 0;
+        string? desktopSha = null, relaySha = null;
+
+        try
+        {
+            string json = await Http.GetStringAsync($"{baseDl}/update-manifest.json", ct);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("components", out var comps))
+            {
+                if (comps.TryGetProperty("desktop", out var d))
+                {
+                    desktopFile = GetStr(d, "file") ?? desktopFile;
+                    desktopSize = GetLong(d, "size");
+                    desktopSha = GetStr(d, "sha256");
+                }
+                if (comps.TryGetProperty("relay", out var r))
+                {
+                    relayFile = GetStr(r, "file") ?? relayFile;
+                    relaySize = GetLong(r, "size");
+                    relaySha = GetStr(r, "sha256");
+                }
+            }
+        }
+        catch { /* манифеста нет или сеть недоступна — детерминированный фолбэк ниже */ }
+
+        return new[]
+        {
+            new UpdateComponent("desktop", "Программа (Desktop)", desktopFile, $"{baseDl}/{desktopFile}", desktopSize, desktopSha),
+            new UpdateComponent("relay", "Relay (отдельный)", relayFile, $"{baseDl}/{relayFile}", relaySize, relaySha),
+            new UpdateComponent("android", "Приложение телефона (Android APK)", $"LockHunter-{tag}.apk", $"{baseDl}/LockHunter-{tag}.apk", 0, null),
+        };
+    }
+
+    private static string? GetStr(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static long GetLong(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+
     /// <summary>Есть ли версия новее current? Исключений по сети/HTTP не бросает (кроме отмены ct).</summary>
     public static async Task<UpdateCheckResult> CheckAsync(Version current, CancellationToken ct = default)
     {
@@ -68,10 +133,10 @@ public static class UpdateService
                 {
                     if (latest <= current)
                         return new UpdateCheckResult(UpdateCheckStatus.UpToDate, null, null);
-                    string page = location!;
-                    string zip = $"{WebBase}/releases/download/{tag}/LockHunter-{tag}-win-x64.zip";
+                    var comps = await BuildComponentsAsync(tag, ct);
+                    string zip = comps[0].Url;
                     return new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable,
-                        new UpdateInfo(latest, tag, zip, page), null);
+                        new UpdateInfo(latest, tag, zip, location!, comps), null);
                 }
             }
             // Не-редирект/неожиданный ответ → пробуем API ниже.
@@ -104,24 +169,9 @@ public static class UpdateService
                 return new UpdateCheckResult(UpdateCheckStatus.UpToDate, null, null);
 
             string page = root.TryGetProperty("html_url", out var p) ? p.GetString() ?? "" : "";
-            string? zip = null;
-            if (root.TryGetProperty("assets", out var assets))
-            {
-                foreach (var a in assets.EnumerateArray())
-                {
-                    string name = a.GetProperty("name").GetString() ?? "";
-                    if (name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase) &&
-                        !name.Contains("Relay", StringComparison.OrdinalIgnoreCase))
-                    {
-                        zip = a.GetProperty("browser_download_url").GetString();
-                        break;
-                    }
-                }
-            }
-            // Имя архива детерминировано — если в API ассета нет, строим URL сами.
-            zip ??= $"{WebBase}/releases/download/{tag}/LockHunter-{tag}-win-x64.zip";
+            var comps = await BuildComponentsAsync(tag, ct);
             return new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable,
-                new UpdateInfo(latest, tag, zip, page), null);
+                new UpdateInfo(latest, tag, comps[0].Url, page, comps), null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -130,18 +180,15 @@ public static class UpdateService
         }
     }
 
-    /// <summary>Скачать zip, распаковать и запустить скрипт применения после выхода приложения.</summary>
-    public static async Task DownloadAndInstallAsync(
-        UpdateInfo info, string appDir, IProgress<long>? progress = null, CancellationToken ct = default)
+    /// <summary>Скачать файл по URL в destPath с прогрессом; при заданной SHA-256 — сверить её после скачивания.</summary>
+    public static async Task<string> DownloadToFileAsync(string url, string destPath,
+        IProgress<long>? progress = null, string? expectedSha256 = null, CancellationToken ct = default)
     {
-        string root = Path.Combine(Path.GetTempPath(), "LockHunterUpdate");
-        Directory.CreateDirectory(root);
-        string zipPath = Path.Combine(root, $"LockHunter-{info.Tag}.zip");
-
-        using (var resp = await DownloadHttp.GetAsync(info.ZipUrl, HttpCompletionOption.ResponseHeadersRead, ct))
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destPath))!);
+        using (var resp = await DownloadHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
         {
             resp.EnsureSuccessStatusCode();
-            await using var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            await using var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None);
             await using var src = await resp.Content.ReadAsStreamAsync(ct);
             byte[] buffer = new byte[81920];
             long done = 0;
@@ -153,6 +200,65 @@ public static class UpdateService
                 progress?.Report(done);
             }
         }
+
+        if (!string.IsNullOrEmpty(expectedSha256))
+        {
+            using var fs = File.OpenRead(destPath);
+            string actual = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+            if (!string.Equals(actual, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(destPath); } catch { }
+                throw new InvalidDataException(
+                    "Контрольная сумма скачанного файла не совпала с манифестом релиза (SHA-256). Файл удалён, обновление отменено.");
+            }
+        }
+        return destPath;
+    }
+
+    /// <summary>Скачать один компонент (Relay/APK) в указанный файл.</summary>
+    public static Task<string> DownloadComponentAsync(UpdateComponent component, string destPath,
+        IProgress<long>? progress = null, CancellationToken ct = default) =>
+        DownloadToFileAsync(component.Url, destPath, progress, component.Sha256, ct);
+
+    /// <summary>Обновить отдельный Relay: скачать zip, распаковать в папку Relay рядом с программой.</summary>
+    public static async Task<string> InstallRelayAsync(UpdateComponent component, string exeDir,
+        IProgress<long>? progress = null, CancellationToken ct = default)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LockHunterUpdate");
+        Directory.CreateDirectory(root);
+        string zipPath = Path.Combine(root, component.FileName);
+        await DownloadToFileAsync(component.Url, zipPath, progress, component.Sha256, ct);
+
+        string staging = Path.Combine(root, "relay-staging");
+        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        ZipFile.ExtractToDirectory(zipPath, staging);
+
+        string? exe = Directory.EnumerateFiles(staging, "*.exe", SearchOption.AllDirectories).FirstOrDefault();
+        if (exe == null)
+            throw new InvalidDataException("В архиве Relay не найден исполняемый файл.");
+        string srcDir = Path.GetDirectoryName(exe)!;
+
+        string destDir = Path.Combine(exeDir, "Relay");
+        Directory.CreateDirectory(destDir);
+        foreach (string file in Directory.EnumerateFiles(srcDir, "*", SearchOption.AllDirectories))
+        {
+            string rel = Path.GetRelativePath(srcDir, file);
+            string dest = Path.Combine(destDir, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(file, dest, overwrite: true);
+        }
+        return destDir;
+    }
+
+    /// <summary>Скачать zip программы, распаковать и запустить скрипт применения после выхода приложения.</summary>
+    public static async Task DownloadAndInstallAsync(
+        UpdateInfo info, string appDir, IProgress<long>? progress = null, string? expectedSha256 = null, CancellationToken ct = default)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LockHunterUpdate");
+        Directory.CreateDirectory(root);
+        string zipPath = Path.Combine(root, $"LockHunter-{info.Tag}.zip");
+
+        await DownloadToFileAsync(info.ZipUrl, zipPath, progress, expectedSha256, ct);
 
         string staging = Path.Combine(root, "staging");
         if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
@@ -178,7 +284,11 @@ public static class UpdateService
             "@echo off",
             "ping 127.0.0.1 -n 4 >nul",
             $"set SRC=\"{srcRoot}\"",
-            $"xcopy /E /Y /Q \"%SRC%\\*\" \"{appDir}\\\" >nul",
+            $"set APPDIR=\"{appDir}\"",
+            "xcopy /E /Y /Q \"%SRC%\\*\" \"%APPDIR%\\\" >nul",
+            // С v1209 программа — single-file (один exe). Если в новой сборке нет LockHunter.dll,
+            // убираем остатки старой папной сборки, иначе в папке останется мусор из десятков dll.
+            "if not exist \"%SRC%\\LockHunter.dll\" (del /Q \"%APPDIR%\\*.dll\" >nul 2>&1 & del /Q \"%APPDIR%\\*.pdb\" >nul 2>&1)",
             $"start \"\" \"{Path.Combine(appDir, "LockHunter.exe")}\"",
             "ping 127.0.0.1 -n 2 >nul",
             "del \"%~f0\"",

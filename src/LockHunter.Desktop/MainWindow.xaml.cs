@@ -53,7 +53,6 @@ public partial class MainWindow : Window
     // Живой предпросмотр редактора тем (v1.2.0.4): дебаунс-таймер + переиспользуемая тема-скретч.
     private DispatcherTimer? _previewTimer;
     private bool _editorLoading;
-    private readonly HashSet<object> _hookedEditorControls = new();
     private readonly LockTheme _editorPreviewTheme = new();
 
     public MainWindow()
@@ -61,7 +60,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1.2.0.5"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1.2.0.6"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -78,7 +77,7 @@ public partial class MainWindow : Window
         RefreshAssetsCatalogUi();
 
         // Живой предпросмотр: следим за всеми контролами редактора тем.
-        HookEditorEvents(ThemesPanel);
+        AttachEditorLivePreview();
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
         _previewTimer.Tick += (_, _) => { _previewTimer!.Stop(); RefreshPreviewNow(); };
 
@@ -252,7 +251,7 @@ public partial class MainWindow : Window
 
         if (tag == "themes")
         {
-            HookEditorEvents(ThemesPanel); // повторный проход после показа: дерево гарантированно построено
+            ThemeEditorScroll.ScrollToTop();
             RefreshAssetsCatalogUi();
             UpdateAssetsFolderText();
             RefreshPreviewNow();
@@ -607,6 +606,7 @@ public partial class MainWindow : Window
             if (item.Tag as string == tag) { ThemeBgTypeCombo.SelectedItem = item; break; }
         }
         _editorLoading = false;
+        ThemeEditorScroll.ScrollToTop();
         RefreshPreviewNow();
     }
 
@@ -782,39 +782,55 @@ public partial class MainWindow : Window
 
     // ================= живой предпросмотр + папка Assets (v1.2.0.4) =================
 
-    /// <summary>Подвесить превью на все контролы редактора (текстбоксы, чекбоксы, комбобоксы).
-    /// Слайдеры уже зовут ThemeSlider_Changed из XAML — там превью тоже обновляется.</summary>
-    private void HookEditorEvents(DependencyObject root)
+    /// <summary>Подвесить превью на все контролы редактора ЯВНО по именам полей (v1.2.0.6).
+    /// Старая версия ходила рекурсией по VisualTreeHelper, но в момент старта шаблоны
+    /// ScrollViewer ещё не применены — контролы внутри не находились, и превью «не обновлялось само».
+    /// Слайдеры зовут ThemeSlider_Changed из XAML — там превью тоже обновляется.</summary>
+    private void AttachEditorLivePreview()
+    {
+        foreach (var tb in new System.Windows.Controls.TextBox[]
+        {
+            ThemeNameText, ThemeBgColorText, ThemeAccentText, ThemeGradientFromText, ThemeGradientToText,
+            ThemeTitleText, ThemeSubtitleText, ThemeCustomText,
+            ThemeTitleColorText, ThemeSubtitleColorText, ThemeClockColorText,
+        })
+            tb.TextChanged += (_, _) => QueuePreviewRefresh();
+
+        foreach (var cb in new System.Windows.Controls.CheckBox[]
+        {
+            ThemeShowClockCheck, ThemeShowDateCheck, ThemeUseLogoCheck, ThemeShowKeyStatusCheck,
+            ThemeAutoColorCheck, ThemeScanlinesCheck, ThemeVignetteCheck, ThemePulseCheck,
+            ThemeShineCheck, ThemeGlowCheck, ThemeSecondsCheck,
+        })
+        {
+            cb.Checked += (_, _) => QueuePreviewRefresh();
+            cb.Unchecked += (_, _) => QueuePreviewRefresh();
+        }
+
+        foreach (var combo in new System.Windows.Controls.ComboBox[]
+        {
+            ThemeBgTypeCombo, ThemeLogoStyleCombo, ThemeImageFitCombo, ThemeFontCombo,
+            ThemeImagePathText, ThemeLockSoundText, ThemeUnlockSoundText, ThemeAlarmSoundText,
+        })
+        {
+            combo.SelectionChanged += (_, _) => QueuePreviewRefresh();
+            // Ручной ввод в редактируемой выпадашке: TextChanged всплывает от внутреннего TextBox шаблона.
+            combo.AddHandler(System.Windows.Controls.TextBox.TextChangedEvent,
+                new System.Windows.Controls.TextChangedEventHandler((_, _) => QueuePreviewRefresh()));
+        }
+    }
+
+    /// <summary>Свотч рядом с полем цвета: неверный hex — прозрачный.</summary>
+    private static void UpdateSwatch(System.Windows.Controls.Border border, string? hex)
     {
         try
         {
-            int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
-            for (int i = 0; i < count; i++)
-            {
-                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
-                if (_hookedEditorControls.Add(child))
-                {
-                    switch (child)
-                    {
-                        case System.Windows.Controls.TextBox tb:
-                            tb.TextChanged += (_, _) => QueuePreviewRefresh();
-                            break;
-                        case System.Windows.Controls.CheckBox cb:
-                            cb.Checked += (_, _) => QueuePreviewRefresh();
-                            cb.Unchecked += (_, _) => QueuePreviewRefresh();
-                            break;
-                        case System.Windows.Controls.ComboBox combo:
-                            combo.SelectionChanged += (_, _) => QueuePreviewRefresh();
-                            // Ручной ввод в редактируемой выпадашке: TextChanged всплывает от внутреннего TextBox шаблона.
-                            combo.AddHandler(System.Windows.Controls.TextBox.TextChangedEvent,
-                                new System.Windows.Controls.TextChangedEventHandler((_, _) => QueuePreviewRefresh()));
-                            break;
-                    }
-                }
-                HookEditorEvents(child);
-            }
+            border.Background = new SolidColorBrush((Color)System.Windows.Media.ColorConverter.ConvertFromString(hex ?? string.Empty));
         }
-        catch { /* дерево могло быть ещё не построено — повторный проход случится при входе во вкладку */ }
+        catch
+        {
+            border.Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+        }
     }
 
     private void QueuePreviewRefresh()
@@ -831,6 +847,10 @@ public partial class MainWindow : Window
         {
             ReadEditorToTheme(_editorPreviewTheme);
             EditorPreview.ApplyTheme(_editorPreviewTheme); // тот же контрол, что рисует реальную блокировку
+            UpdateSwatch(ThemeBgSwatch, ThemeBgColorText.Text);
+            UpdateSwatch(ThemeAccentSwatch, ThemeAccentText.Text);
+            UpdateSwatch(ThemeGradientFromSwatch, ThemeGradientFromText.Text);
+            UpdateSwatch(ThemeGradientToSwatch, ThemeGradientToText.Text);
         }
         catch { /* недозаполненные поля редактора превью не должны ронять окно */ }
     }

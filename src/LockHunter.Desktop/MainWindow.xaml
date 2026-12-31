@@ -30,7 +30,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1207" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1208" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>
@@ -317,6 +317,7 @@
                     <TextBlock x:Name="PairingCodeValueText" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" Margin="4" Text="—" />
                     <TextBlock Text="Строка привязки (QR/копипаста в приложение телефона)" Style="{StaticResource LabelText}" />
                     <TextBox x:Name="PairingQrText" Style="{StaticResource DarkTextBox}" IsReadOnly="True" Height="64" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="Consolas" FontSize="12" />
+                    <Button Content="📋 Копировать строку привязки (для телефона без камеры)" Style="{StaticResource EditorButton}" HorizontalAlignment="Left" Margin="4,6" Click="CopyPairingString_Click" />
                     <TextBlock Text="QR-код привязки — отсканируйте камерой телефона в приложении LockHunter (только QR, без ручного ввода)" Style="{StaticResource LabelText}" />
                     <Border Background="White" CornerRadius="10" Padding="10" HorizontalAlignment="Left" Margin="4">
                         <Image x:Name="PairingQrImage" Width="230" Height="230" Stretch="Uniform" />

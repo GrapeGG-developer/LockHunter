@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationTitle>LockHunter</ApplicationTitle>
-    <ApplicationDisplayVersion>1207</ApplicationDisplayVersion>
-    <ApplicationVersion>6</ApplicationVersion>
+    <ApplicationDisplayVersion>1208</ApplicationDisplayVersion>
+    <ApplicationVersion>7</ApplicationVersion>
     <ApplicationId>com.lockhunter.app</ApplicationId>
     <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -22,8 +22,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0" />
-    <PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
-    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
+    <!-- Только ядро ZXing (декодер QR в нативном экране сканирования). ZXing.Net.Maui убран:
+         его UseBarcodeReader() инициализировал CameraX при старте и давал чёрный экран (v1208). -->
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <ProjectReference Include="..\LockHunter.Core\LockHunter.Core.csproj" />
   </ItemGroup>
 </Project>

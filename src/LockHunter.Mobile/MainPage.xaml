@@ -14,6 +14,9 @@
 
             <Button x:Name="ScanButton" Text="📷 Сканировать QR привязки" Clicked="Scan_Clicked"
                     BackgroundColor="{StaticResource Amber}" TextColor="#14100A" FontAttributes="Bold" />
+            <Button Text="📋 Вставить текст привязки из буфера обмена" Clicked="Paste_Clicked" />
+            <Label Text="Если камера не открывается: на экране ПК нажмите «Копировать строку привязки» и вставьте её этой кнопкой."
+                   TextColor="{StaticResource Muted}" FontSize="12" />
 
             <Label Text="URL релея (подставляется из QR; можно поправить вручную)" />
             <Entry x:Name="RelayUrlEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />

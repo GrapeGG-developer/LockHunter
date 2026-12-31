@@ -1,6 +1,5 @@
 using LockHunter.Mobile.Platforms.Android;
 using LockHunter.Mobile.Services;
-using ZXing.Net.Maui;
 
 namespace LockHunter.Mobile;
 
@@ -12,7 +11,6 @@ public partial class MainPage : ContentPage
 {
     private readonly RelayPhoneService _relay;
     private readonly IBiometricAuth _biometric;
-    private ZXing.Net.Maui.Controls.CameraBarcodeReaderView? _barcodeView;
 
     public MainPage(RelayPhoneService relay, IBiometricAuth biometric)
     {
@@ -51,22 +49,6 @@ public partial class MainPage : ContentPage
             try { StatusLabel.Text = $"Ошибка инициализации: {ex.Message}"; } catch { }
         }
         CrashLog.WriteInfo("MainPage ctor done");
-    }
-
-    /// <summary>Камера создаётся лениво по тапу «Сканировать»: падение ZXing-хендлера тогда не роняет старт приложения.</summary>
-    private ZXing.Net.Maui.Controls.CameraBarcodeReaderView EnsureBarcodeView()
-    {
-        if (_barcodeView == null)
-        {
-            _barcodeView = new ZXing.Net.Maui.Controls.CameraBarcodeReaderView
-            {
-                HeightRequest = 330,
-                IsVisible = false,
-            };
-            _barcodeView.BarcodesDetected += OnBarcodesDetected;
-            MainLayout.Insert(3, _barcodeView); // после заголовков, перед кнопкой скана
-        }
-        return _barcodeView;
     }
 
     protected override async void OnAppearing()
@@ -127,32 +109,46 @@ public partial class MainPage : ContentPage
         var status = await Permissions.RequestAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted)
         {
-            StatusLabel.Text = "Нужен доступ к камере для сканирования QR.";
+            StatusLabel.Text = "Нужен доступ к камере для сканирования QR. Можно также вставить текст привязки из буфера обмена (кнопка ниже).";
             return;
         }
         try
         {
-            EnsureBarcodeView().IsVisible = true;
+            // v1208: сканирование — отдельный нативный экран (Camera2 + ZXing core).
+            // ZXing.Net.Maui убран: его инициализация на старте давала чёрный экран.
+            StatusLabel.Text = "Наведите камеру на QR-код на экране ПК…";
+            string? text = await QrScanActivity.ScanAsync();
+            if (string.IsNullOrEmpty(text))
+            {
+                StatusLabel.Text = "Сканирование отменено или камера недоступна. Попробуйте ещё раз или вставьте текст привязки из буфера (кнопка ниже).";
+                return;
+            }
+            await HandlePairingTextAsync(text);
         }
         catch (Exception ex)
         {
             CrashLog.Write(ex);
             StatusLabel.Text = $"Камера недоступна: {ex.Message}";
-            return;
         }
-        StatusLabel.Text = "Наведите камеру на QR-код на экране ПК…";
     }
 
-    private void OnBarcodesDetected(object sender, BarcodeDetectionEventArgs e)
+    /// <summary>Запасной путь привязки без камеры: текст lockhunter://… из буфера обмена (например, присланный с ПК).</summary>
+    private async void Paste_Clicked(object? sender, EventArgs e)
     {
-        var result = e.Results?.FirstOrDefault();
-        if (result == null) return;
-        string text = result.Value ?? string.Empty;
-        MainThread.BeginInvokeOnMainThread(async () =>
+        try
         {
-            if (_barcodeView != null) _barcodeView.IsVisible = false;
+            string? text = await Microsoft.Maui.ApplicationModel.DataTransfer.Clipboard.Default.GetTextAsync();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                StatusLabel.Text = "Буфер обмена пуст. Скопируйте строку привязки lockhunter://… и нажмите кнопку ещё раз.";
+                return;
+            }
             await HandlePairingTextAsync(text);
-        });
+        }
+        catch (Exception ex)
+        {
+            StatusLabel.Text = $"Не удалось прочитать буфер обмена: {ex.Message}";
+        }
     }
 
     private async Task HandlePairingTextAsync(string text)

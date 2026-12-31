@@ -1,7 +1,6 @@
 using LockHunter.Mobile.Platforms.Android;
 using LockHunter.Mobile.Services;
 using Microsoft.Extensions.Logging;
-using ZXing.Net.Maui.Controls; // UseBarcodeReader: без этого хендлер CameraBarcodeReaderView не зарегистрирован и приложение падает на старте
 
 namespace LockHunter.Mobile;
 
@@ -22,8 +21,12 @@ public static class MauiProgram
         };
 
         var builder = MauiApp.CreateBuilder();
+        // ВАЖНО (фикс чёрного экрана, v1208): ZXing.Net.Maui (.UseBarcodeReader) здесь НЕТ.
+        // Его регистрация хендлеров/CameraX на части устройств (Xiaomi/HyperOS) роняла старт
+        // ещё до первого кадра. Сканирование QR — отдельный нативный экран (QrScanActivity,
+        // Camera2 + ZXing core), создаётся только по кнопке «Сканировать».
         builder
-            .UseMauiApp<App>().UseBarcodeReader();
+            .UseMauiApp<App>();
 
         // AddDebug убран: в net10 MAUI пакет Microsoft.Extensions.Logging.Debug больше не приходит транзитивно.
 

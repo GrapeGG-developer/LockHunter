@@ -66,7 +66,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1207"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1208"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -1094,6 +1094,26 @@ public partial class MainWindow : Window
             return "Пара не создана. Нажмите «Создать пару с телефоном».";
         string relayForPhone = _embeddedRelay?.LanUrl ?? Cfg.RelayUrl;
         return $"lockhunter://pair?pairingId={Cfg.PairingId}&code={Cfg.PairingCode}&secret={Cfg.PairingSecretBase64}&relay={Uri.EscapeDataString(relayForPhone)}";
+    }
+
+    /// <summary>Копирование pairing-строки в буфер: телефон вставит её кнопкой «Вставить текст привязки» (v1208, запасной путь без камеры).</summary>
+    private void CopyPairingString_Click(object sender, RoutedEventArgs e)
+    {
+        string ps = BuildPairingString();
+        if (!ps.StartsWith("lockhunter://"))
+        {
+            Log("Нечего копировать: пара с телефоном ещё не создана.");
+            return;
+        }
+        try
+        {
+            System.Windows.Clipboard.SetText(ps);
+            Log("Строка привязки скопирована в буфер обмена. На телефоне нажмите «Вставить текст привязки из буфера обмена».");
+        }
+        catch (Exception ex)
+        {
+            Log($"Не удалось скопировать строку привязки: {ex.Message}. Выделите текст в поле выше и нажмите Ctrl+C.");
+        }
     }
 
     private async void CreatePairing_Click(object sender, RoutedEventArgs e)

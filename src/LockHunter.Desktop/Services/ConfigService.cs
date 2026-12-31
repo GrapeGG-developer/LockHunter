@@ -23,7 +23,7 @@ public sealed class AppConfig
     public List<LockTheme> CustomThemes { get; set; } = new();
     public Guid? SelectedThemeId { get; set; }
     public string SelectedThemeName { get; set; } = "Tactical HUD";
-    public string AppVersion { get; set; } = "1207";
+    public string AppVersion { get; set; } = "1208";
     /// <summary>Когда последний раз проверяли обновления (авто-проверка не чаще раза в сутки).</summary>
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
 

@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
     <!-- usesCleartextTraffic=true: встроенный релей по http://<LAN-IP>:8080 в домашней сети -->
-    <application android:label="LockHunter" android:icon="@drawable/appicon" android:roundIcon="@drawable/appicon" android:usesCleartextTraffic="true">
+    <application android:label="LockHunter" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:usesCleartextTraffic="true">
         <provider android:name="androidx.core.content.FileProvider"
                   android:authorities="com.lockhunter.app.fileprovider"
                   android:exported="false"

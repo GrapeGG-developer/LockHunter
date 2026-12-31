@@ -23,8 +23,8 @@ namespace LockHunter.Mobile.Platforms.Android;
     Label = "LockHunter — сканирование QR",
     Theme = "@android:style/Theme.Black.NoTitleBar.Fullscreen",
     Exported = false,
-    ScreenOrientation = Android.Content.PM.ScreenOrientation.Portrait)]
-public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureAvailableListener
+    ScreenOrientation = global::Android.Content.PM.ScreenOrientation.Portrait)]
+public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListener
 {
     private static TaskCompletionSource<string?>? _tcs;
 
@@ -62,7 +62,7 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureAvaila
         _handler = new Handler(_thread.Looper!);
 
         var root = new FrameLayout(this) { LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) };
-        root.SetBackgroundColor(Android.Graphics.Color.Black);
+        root.SetBackgroundColor(Color.Black);
 
         _texture = new TextureView(this)
         {
@@ -77,8 +77,8 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureAvaila
             Gravity = GravityFlags.Center,
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom),
         };
-        hint.SetTextColor(Android.Graphics.Color.White);
-        hint.SetBackgroundColor(new Android.Graphics.Color(0xCC, 0x00, 0x00, 0x00));
+        hint.SetTextColor(Color.White);
+        hint.SetBackgroundColor(new Color(0xCC, 0x00, 0x00, 0x00));
         hint.SetPadding(24, 24, 24, 24);
         root.AddView(hint);
 
@@ -88,7 +88,7 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureAvaila
             OnSurfaceTextureAvailable(_texture.SurfaceTexture, _texture.Width, _texture.Height);
     }
 
-    // ---------- TextureView.ISurfaceTextureAvailableListener ----------
+    // ---------- TextureView.ISurfaceTextureListener ----------
 
     public void OnSurfaceTextureAvailable(SurfaceTexture surface, int width, int height)
     {

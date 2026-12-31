@@ -9,6 +9,8 @@ using Android.Widget;
 using ZXing;
 using ZXing.Common;
 using ZXing.QrCode;
+using AndroidColor = Android.Graphics.Color;
+using AndroidImage = Android.Media.Image;
 
 namespace LockHunter.Mobile.Platforms.Android;
 
@@ -62,7 +64,7 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListen
         _handler = new Handler(_thread.Looper!);
 
         var root = new FrameLayout(this) { LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) };
-        root.SetBackgroundColor(Color.Black);
+        root.SetBackgroundColor(AndroidColor.Black);
 
         _texture = new TextureView(this)
         {
@@ -77,8 +79,8 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListen
             Gravity = GravityFlags.Center,
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom),
         };
-        hint.SetTextColor(Color.White);
-        hint.SetBackgroundColor(new Color(0xCC, 0x00, 0x00, 0x00));
+        hint.SetTextColor(AndroidColor.White);
+        hint.SetBackgroundColor(new AndroidColor(0xCC, 0x00, 0x00, 0x00));
         hint.SetPadding(24, 24, 24, 24);
         root.AddView(hint);
 
@@ -155,7 +157,7 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListen
         _session = session;
         try
         {
-            using var builder = _camera!.CreateCaptureRequest(CameraTemplateType.Preview);
+            using var builder = _camera!.CreateCaptureRequest(CameraTemplate.Preview);
             if (_previewSurface != null) builder.AddTarget(_previewSurface);
             if (_reader != null) builder.AddTarget(_reader.Surface);
             session.SetRepeatingRequest(builder.Build(), null, _handler);
@@ -225,7 +227,7 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListen
                 return;
             }
 
-            Image? image = null;
+            AndroidImage? image = null;
             try
             {
                 image = reader.AcquireLatestImage();
@@ -245,8 +247,8 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListen
                 }
 
                 var source = new PlanarYUVLuminanceSource(y, w, h, 0, 0, w, h, false);
-                var hints = new Dictionary<DecodeHintType, object> { { DecodeHintType.TryHarder, true } };
-                var result = new QRCodeReader().Decode(new BinaryBitmap(new HybridBinarizer(source)), hints);
+                var hints = new Dictionary<DecodeHintType, object> { { DecodeHintType.TRY_HARDER, true } };
+                var result = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source)), hints);
                 string? text = result?.Text;
                 if (!string.IsNullOrEmpty(text) &&
                     System.Threading.Interlocked.Exchange(ref activity._decoded, 1) == 0)

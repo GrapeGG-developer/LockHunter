@@ -8,6 +8,7 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        CrashLog.RegisterGlobalHandlers();
         CrashLog.WriteInfo("CreateMauiApp enter");
         // Краш-диагностика: падаем — пишем в lockhunter-crash.txt (см. CrashLog).
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>

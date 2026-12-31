@@ -53,6 +53,7 @@ public partial class MainPage : ContentPage
 
     protected override async void OnAppearing()
     {
+        RefreshDiagLabel();
         CrashLog.WriteInfo("MainPage OnAppearing");
         base.OnAppearing();
         try
@@ -102,6 +103,59 @@ public partial class MainPage : ContentPage
             }
         }
         catch { /* автопроверка не критична */ }
+    }
+
+
+    private string? _crashTailCache;
+
+    /// <summary>v1210: сводка диагностики на главном экране (видна даже при частично рабочем старте).</summary>
+    private void RefreshDiagLabel()
+    {
+        try
+        {
+            _crashTailCache = CrashLog.ReadTail(1200);
+            DiagLabel.Text = $"Версия {AppInfo.Current.VersionString} ({DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}, Android {DeviceInfo.Current.VersionString}).\n" +
+                (_crashTailCache == null
+                    ? "lockhunter-crash.txt не найден ни в одном каталоге — приложение не доходит до managed-кода. Пришлите скриншот этого экрана."
+                    : "Последние маркеры запуска:\n" + _crashTailCache);
+        }
+        catch (Exception ex)
+        {
+            DiagLabel.Text = $"Диагностика недоступна: {ex.Message}";
+        }
+    }
+
+    private async void CopyReport_Clicked(object? sender, EventArgs e)
+    {
+        string tail = _crashTailCache ?? CrashLog.ReadTail(1600) ?? "(lockhunter-crash.txt не найден)";
+        string report = $"LockHunter Android {AppInfo.Current.VersionString}\n{DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}, Android {DeviceInfo.Current.VersionString}\n\n{tail}";
+        try
+        {
+            await Microsoft.Maui.ApplicationModel.DataTransfer.Clipboard.Default.SetTextAsync(report);
+            StatusLabel.Text = "Отчёт скопирован в буфер обмена — вставьте его в сообщение разработчику.";
+        }
+        catch (Exception ex)
+        {
+            StatusLabel.Text = $"Не удалось скопировать отчёт: {ex.Message}";
+        }
+    }
+
+    private async void SendReport_Clicked(object? sender, EventArgs e)
+    {
+        string tail = _crashTailCache ?? CrashLog.ReadTail(1600) ?? "(lockhunter-crash.txt не найден)";
+        string body = $"LockHunter Android {AppInfo.Current.VersionString}\n{DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}, Android {DeviceInfo.Current.VersionString}\n\n{tail}";
+        if (body.Length > 1700) body = body[..1700] + "\n…(обрезано)";
+        string url = "https://github.com/GrapeGG-developer/LockHunter/issues/new?title=" +
+                     Uri.EscapeDataString("Android: проблема запуска (автоотчёт)") +
+                     "&body=" + Uri.EscapeDataString(body);
+        try
+        {
+            await Browser.OpenAsync(url, BrowserLaunchMode.SystemPreferred);
+        }
+        catch (Exception ex)
+        {
+            StatusLabel.Text = $"Не удалось открыть браузер: {ex.Message}. Используйте «Скопировать отчёт».";
+        }
     }
 
     private async void Scan_Clicked(object? sender, EventArgs e)

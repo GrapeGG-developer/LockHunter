@@ -23,6 +23,11 @@
             <Button Text="Проверить обновления и установить" Clicked="CheckUpdates_Clicked" />
             <Button Text="Переподключиться к релею" Clicked="ManualReconnect_Clicked" />
 
+            <Label Text="Диагностика запуска" FontAttributes="Bold" TextColor="{StaticResource Amber}" />
+            <Label x:Name="DiagLabel" TextWrapping="Wrap" FontSize="12" TextColor="{StaticResource Muted}" />
+            <Button Text="Скопировать отчёт об ошибке запуска" Clicked="CopyReport_Clicked" />
+            <Button Text="Отправить отчёт на GitHub" Clicked="SendReport_Clicked" />
+
             <Label x:Name="StatusLabel" TextColor="{StaticResource Muted}" />
             <Label x:Name="ChallengeLabel" FontAttributes="Bold" TextColor="{StaticResource Cyan}" />
 

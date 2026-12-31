@@ -41,7 +41,11 @@ public partial class LockScreenView : UserControl
         InitializeComponent();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _timer.Tick += (_, _) => UpdateClock();
+        _timer.Tick += (_, _) =>
+        {
+            try { UpdateClock(); }
+            catch (Exception ex) { CrashReportService.WriteReport("LockScreenClock", ex, "lockclock"); }
+        };
         _timer.Start();
     }
 
@@ -155,7 +159,14 @@ public partial class LockScreenView : UserControl
                 new PropertyPath($"(UIElement.RenderTransform).(ScaleTransform.{prop})"));
             sb.Children.Add(anim);
         }
-        sb.Begin();
+        try { sb.Begin(); }
+        catch (Exception ex)
+        {
+            // Анимация не должна ронять превью/блокировку (известный класс WPF-ошибок Visual-родителя).
+            CrashReportService.WriteReport("LogoPulse", ex, "pulse");
+            _pulseActive = false;
+            return;
+        }
         _pulseStoryboard = sb;
         _pulseActive = true;
     }
@@ -171,7 +182,13 @@ public partial class LockScreenView : UserControl
         Storyboard.SetTargetProperty(anim, new PropertyPath("Canvas.Left"));
         var sb = new Storyboard();
         sb.Children.Add(anim);
-        sb.Begin();
+        try { sb.Begin(); }
+        catch (Exception ex)
+        {
+            CrashReportService.WriteReport("ShineSweep", ex, "shine");
+            _shineActive = false;
+            return;
+        }
         _shineStoryboard = sb;
         _shineActive = true;
     }

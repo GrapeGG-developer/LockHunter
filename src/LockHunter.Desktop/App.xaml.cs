@@ -59,10 +59,15 @@ public partial class App : System.Windows.Application
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+        {
             StartupTrace($"UNHANDLED (AppDomain): {ex.ExceptionObject}");
+            if (ex.ExceptionObject is Exception aex)
+                Services.CrashReportService.WriteReport("AppDomain", aex, "appdomain");
+        };
         TaskScheduler.UnobservedTaskException += (_, ex) =>
         {
             StartupTrace($"UNOBSERVED TASK: {ex.Exception}");
+            Services.CrashReportService.WriteReport("TaskScheduler", ex.Exception, "task");
             ex.SetObserved();
         };
 
@@ -175,20 +180,33 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private static DateTime _lastCrashDialogAt = DateTime.MinValue;
+
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         StartupTrace($"DISPATCHER UNHANDLED: {e.Exception}");
-        e.Handled = true; // не умираем молча; детали — в логе
-        if ((DateTime.Now - _startedAt).TotalSeconds < 60)
+        e.Handled = true; // не умираем молча; детали — в отчёте и логе
+
+        string? reportPath = null;
+        try { reportPath = Services.CrashReportService.WriteReport("Dispatcher", e.Exception, "dispatcher"); }
+        catch { /* отчёт не должен ронять обработчик */ }
+
+        // Диалог — не чаще раза в 30 секунд: повторяющиеся ошибки (таймеры превью) не плодят окна.
+        if ((DateTime.Now - _lastCrashDialogAt).TotalSeconds < 30) return;
+        _lastCrashDialogAt = DateTime.Now;
+        try
         {
-            try
-            {
-                System.Windows.MessageBox.Show(
-                    $"Во время запуска LockHunter произошла ошибка:\n\n{e.Exception.Message}\n\nПодробности: {LogPath}",
-                    "LockHunter", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-            }
-            catch { }
+            string text = "В LockHunter произошла ошибка.\n\n" +
+                          $"{e.Exception.Message}\n\n" +
+                          (reportPath != null
+                              ? $"Отчёт об ошибке сохранён:\n{reportPath}\n\nОткрыть папку с отчётами?"
+                              : $"Подробности записаны в лог:\n{LogPath}");
+            var answer = System.Windows.MessageBox.Show(
+                text, "LockHunter", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Error);
+            if (answer == System.Windows.MessageBoxResult.Yes)
+                Services.CrashReportService.OpenReportsFolder();
         }
+        catch { }
     }
 
     protected override void OnExit(ExitEventArgs e)

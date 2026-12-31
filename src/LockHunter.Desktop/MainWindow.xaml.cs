@@ -68,7 +68,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1209"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1210"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -884,7 +884,13 @@ public partial class MainWindow : Window
             UpdateSwatch(ThemeGradientFromSwatch, ThemeGradientFromText.Text);
             UpdateSwatch(ThemeGradientToSwatch, ThemeGradientToText.Text);
         }
-        catch { /* недозаполненные поля редактора превью не должны ронять окно */ }
+        catch (Exception ex)
+        {
+            // Превью не должно ронять редактор: фиксируем стек в автоотчёт (троттлинг внутри сервиса)
+            // и пишем в журнал — раньше тихий catch прятал причину крашей редактора.
+            CrashReportService.WriteReport("EditorPreview", ex, "editor-preview");
+            try { Log($"Предпросмотр темы временно недоступен: {ex.Message}"); } catch { }
+        }
     }
 
     private void RefreshAssetsCatalogUi()
@@ -1298,6 +1304,28 @@ public partial class MainWindow : Window
 
     private static string UpdateSizeText(UpdateComponent c) =>
         c.Size > 0 ? $" ({c.Size / 1048576} МБ)" : "";
+
+    /// <summary>v1210: ручной сбор автоотчёта об ошибках из настроек.</summary>
+    private void ManualReport_Click(object sender, RoutedEventArgs e)
+    {
+        string? path = CrashReportService.WriteManualReport();
+        if (path != null)
+        {
+            DiagResultText.Text = $"Отчёт сохранён: {path}";
+            Log($"Диагностический отчёт сохранён: {path}");
+            CrashReportService.OpenReportsFolder();
+        }
+        else
+        {
+            DiagResultText.Text = "Не удалось сохранить отчёт (папка недоступна).";
+        }
+    }
+
+    private void OpenReports_Click(object sender, RoutedEventArgs e)
+    {
+        CrashReportService.OpenReportsFolder();
+        DiagResultText.Text = $"Папка отчётов: {CrashReportService.ReportsDir}";
+    }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {

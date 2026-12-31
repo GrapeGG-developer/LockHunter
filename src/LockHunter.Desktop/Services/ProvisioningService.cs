@@ -63,7 +63,7 @@ public static class ProvisioningService
         if (driveLetter.Equals(systemLetter, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1209" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1210" };
 
         string volumePath = $@"\\.\{driveLetter}:";
         // КРИТИЧНО: номер физического диска определяем ДО блокировки тома.
@@ -74,11 +74,23 @@ public static class ProvisioningService
         FileStream stream;
         FileStream? volumeLock = null;
         bool lockIsStreamItself = false;
+        string usedPath = volumePath;
         if (physicalPath != null)
         {
-            // Сначала открываем физический диск, затем блокируем/размонтируем том и держим его handle до конца записи.
-            stream = OpenDevicePath(physicalPath, driveLetter, write: true);
-            volumeLock = TryLockAndDismountVolume(driveLetter);
+            try
+            {
+                // Сначала открываем физический диск, затем блокируем/размонтируем том и держим его handle до конца записи.
+                stream = OpenDevicePath(physicalPath, driveLetter, write: true);
+                usedPath = physicalPath;
+                volumeLock = TryLockAndDismountVolume(driveLetter);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException)
+            {
+                // v1210: физический диск открыть не удалось (напр. ERROR_INVALID_PARAMETER на \.\PhysicalDriveN
+                // у отдельных USB-контроллеров) — пробуем том: открываем ДО блокировки и блокируем тем же handle.
+                stream = OpenDevicePath(volumePath, driveLetter, write: true);
+                lockIsStreamItself = TryLockOnHandle(stream);
+            }
         }
         else
         {
@@ -87,11 +99,13 @@ public static class ProvisioningService
             lockIsStreamItself = TryLockOnHandle(stream);
         }
 
+        string stage = "определение размера носителя";
         try
         {
             long length = TryGetDeviceLength(stream) ?? throw new InvalidOperationException(
-                $"Не удалось определить размер носителя {driveLetter}: ({physicalPath ?? volumePath}). Закройте окна Проводника для этого диска и попробуйте ещё раз.");
+                $"Не удалось определить размер носителя {driveLetter}: ({usedPath}). Закройте окна Проводника для этого диска и попробуйте ещё раз.");
 
+            stage = "запись LHFS (суперблок и LOCK.HUNTER)";
             using (var fs = HunterFileSystem.Create(stream, length, leaveOpen: true))
             {
                 key.VolumeGuid = fs.VolumeGuid;
@@ -102,6 +116,10 @@ public static class ProvisioningService
                     HunterFormat.GetPublicKeyFingerprint(hunter) ?? string.Empty, driveLetter);
             }
         }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Сбой на этапе «{stage}» ({usedPath}): {ex.Message}", ex);
+        }
         finally
         {
             stream.Dispose();
@@ -110,8 +128,9 @@ public static class ProvisioningService
     }
 
     /// <summary>
-    /// Сброс носителя в обычную флешку: форматирование в EXFAT средствами Windows (format.com).
-    /// Hunter-разметка LHFS уничтожается, носитель снова обычный.
+    /// Сброс носителя в обычную флешку (v1210): основной путь — DiskPart (clean + раздел + EXFAT),
+    /// который работает и с «сырым» LHFS-диском без буквы/тома Windows; фолбэк — format.com по букве.
+    /// В ошибки пробрасываем вывод утилит, а не только код выхода (прежний «format.com код 4» ни о чём не говорил).
     /// </summary>
     public static void ResetToNormal(string driveLetter)
     {
@@ -123,21 +142,86 @@ public static class ProvisioningService
         if (driveLetter.Equals(systemLetter, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
-        var psi = new ProcessStartInfo("format.com", $"{driveLetter}: /FS:EXFAT /Q /Y")
+        var errors = new List<string>();
+
+        // --- основной путь: DiskPart по номеру физического диска ---
+        string volumePath = $@"\\.{driveLetter}:";
+        string? physicalPath = TryGetPhysicalDrivePath(volumePath);
+        string? diskNumber = TrailingDigits(physicalPath);
+        if (diskNumber != null && int.TryParse(diskNumber, out int diskN) && diskN < 1000)
+        {
+            string script = Path.Combine(Path.GetTempPath(), $"lh-reset-{Guid.NewGuid():N}.txt");
+            try
+            {
+                File.WriteAllText(script, string.Join(Environment.NewLine, new[]
+                {
+                    $"select disk {diskN}",
+                    "clean",
+                    "create partition primary",
+                    "format fs=exfat quick label=LOCKHUNTER",
+                    "assign",
+                    "exit",
+                    "",
+                }));
+                var (code, output) = RunTool("diskpart.exe", "/s \"" + script + "\"", 180_000);
+                if (code == 0) return;
+                errors.Add($"diskpart (PhysicalDrive{diskN}): код {code}, вывод: {Tail(output)}");
+            }
+            catch (Exception ex) { errors.Add($"diskpart: {ex.Message}"); }
+            finally { try { File.Delete(script); } catch { } }
+        }
+        else
+        {
+            errors.Add("не удалось определить номер физического диска для DiskPart");
+        }
+
+        // --- фолбэк: format.com по букве тома ---
+        try
+        {
+            var (code, output) = RunTool("format.com", $"{driveLetter}: /FS:EXFAT /Q /Y", 180_000);
+            if (code == 0) return;
+            errors.Add($"format.com: код {code}, вывод: {Tail(output)}");
+        }
+        catch (Exception ex) { errors.Add($"format.com: {ex.Message}"); }
+
+        throw new InvalidOperationException(
+            "Не удалось сбросить флешку в обычную. " + string.Join(" | ", errors) +
+            " Закройте окна Проводника для этого диска и попробуйте ещё раз.");
+    }
+
+    /// <summary>Хвост вывода утилиты для текста ошибки (последние ~500 символов).</summary>
+    private static string Tail(string text) =>
+        text.Length <= 500 ? text : "…" + text[^500..];
+
+    private static string? TrailingDigits(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        int i = path.Length;
+        while (i > 0 && char.IsDigit(path[i - 1])) i--;
+        return i < path.Length ? path[i..] : null;
+    }
+
+    /// <summary>Запустить консольную утилиту, собрать вывод, дождаться с таймаутом.</summary>
+    private static (int ExitCode, string Output) RunTool(string exe, string args, int timeoutMs)
+    {
+        var psi = new ProcessStartInfo(exe, args)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Не удалось запустить format.com");
-        if (!proc.WaitForExit(180_000))
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Не удалось запустить {exe}");
+        var outTask = proc.StandardOutput.ReadToEndAsync();
+        var errTask = proc.StandardError.ReadToEndAsync();
+        if (!proc.WaitForExit(timeoutMs))
         {
-            try { proc.Kill(); } catch { }
-            throw new TimeoutException("Форматирование не завершилось за 3 минуты.");
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            throw new TimeoutException($"{exe} не завершился за {timeoutMs / 1000} сек.");
         }
-        if (proc.ExitCode != 0)
-            throw new InvalidOperationException($"format.com завершился с кодом {proc.ExitCode}.");
+        string output = "";
+        try { output = (outTask.Result + Environment.NewLine + errTask.Result).Trim(); } catch { }
+        return (proc.ExitCode, output);
     }
 
     /// <summary>
@@ -229,13 +313,17 @@ public static class ProvisioningService
                 return $@"\\.\PhysicalDrive{number}";
             }
 
-            byte[] ext = new byte[256]; // VOLUME_DISK_EXTENTS: NumberOfDiskExtents + DISK_EXTENT[] (DiskNumber по смещению 8)
+            // VOLUME_DISK_EXTENTS: ULONG NumberOfDiskExtents (0), padding (4),
+            // DISK_EXTENT[0]: StartingOffset (8), Length (16), DiskNumber (24).
+            // РАНЬЕЕ читали DiskNumber по смещению 8 (это StartingOffset!) — фолбэк давал неверный PhysicalDriveN.
+            byte[] ext = new byte[256];
             if (DeviceIoControl(vol.SafeFileHandle, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
                     IntPtr.Zero, 0, ext, (uint)ext.Length, out uint ret2, IntPtr.Zero) && ret2 >= 32 &&
                 BitConverter.ToUInt32(ext, 0) >= 1)
             {
-                uint diskNumber = BitConverter.ToUInt32(ext, 8);
-                return $@"\\.\PhysicalDrive{diskNumber}";
+                uint diskNumber = BitConverter.ToUInt32(ext, 24);
+                if (diskNumber < 1000)
+                    return $@"\\.\PhysicalDrive{diskNumber}";
             }
         }
         catch { /* фолбэк — работаем через том */ }

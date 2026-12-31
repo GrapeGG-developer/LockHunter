@@ -30,6 +30,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IBiometricAuth, BiometricAuthService>();
         builder.Services.AddSingleton<MainPage>();
 
-        return builder.Build();
+        try { return builder.Build(); }
+        catch (Exception ex) { CrashLog.Write(ex); throw; }
     }
 }

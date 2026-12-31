@@ -20,6 +20,23 @@ jobs:
         run: |
           dotnet publish src/LockHunter.Desktop/LockHunter.Desktop.csproj -c Release -r win-x64 --self-contained true -o publish/Desktop
           Compress-Archive -Path publish/Desktop -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
+      - name: Smoke test запуска Desktop (BAML/старт)
+        shell: pwsh
+        run: |
+          $p = Start-Process publish/Desktop/LockHunter.exe -PassThru
+          Start-Sleep -Seconds 8
+          $alive = -not $p.HasExited
+          $log = Join-Path $env:LOCALAPPDATA "LockHunter\logs\lockhunter.log"
+          $text = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
+          $shown = $text -match "MainWindow shown"
+          if (-not $alive -or -not $shown) {
+            Write-Host "SMOKE FAIL alive=$alive shown=$shown"
+            if ($text) { Write-Host $text.Substring([Math]::Max(0, $text.Length - 3000)) }
+            if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            exit 1
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Write-Host "SMOKE OK: главное окно показано"
       - name: Публикация Relay (win-x64, self-contained, папка)
         run: |
           dotnet publish src/LockHunter.Relay/LockHunter.Relay.csproj -c Release -r win-x64 --self-contained true -o publish/Relay

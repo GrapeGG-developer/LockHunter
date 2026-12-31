@@ -80,14 +80,14 @@
                                                          Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
                                                          To="1.08" Duration="0:0:0.45">
                                             <DoubleAnimation.EasingFunction>
-                                                <BounceEase Bounces="1.6" Bounciness="2.2" EasingMode="EaseOut" />
+                                                <BounceEase Bounces="2" Bounciness="2.2" EasingMode="EaseOut" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                         <DoubleAnimation Storyboard.TargetName="Bd"
                                                          Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
                                                          To="1.08" Duration="0:0:0.45">
                                             <DoubleAnimation.EasingFunction>
-                                                <BounceEase Bounces="1.6" Bounciness="2.2" EasingMode="EaseOut" />
+                                                <BounceEase Bounces="2" Bounciness="2.2" EasingMode="EaseOut" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>

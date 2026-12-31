@@ -53,7 +53,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1.2.0.1"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1.2.0.2"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;

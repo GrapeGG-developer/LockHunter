@@ -91,6 +91,31 @@ public partial class MainPage : ContentPage
             CrashLog.Write(ex);
             try { StatusLabel.Text = $"Ошибка при старте: {ex.Message}"; } catch { }
         }
+
+        // Тихая автопроверка обновлений не чаще раза в сутки.
+        try
+        {
+            long lastTicks = Preferences.Get("lh_lastupd", 0L);
+            if (DateTime.UtcNow.Ticks - lastTicks > TimeSpan.FromDays(1).Ticks)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var (info, ok) = await UpdateService.CheckAsync(AppInfo.Current.VersionString);
+                        if (!ok) return;
+                        Preferences.Set("lh_lastupd", DateTime.UtcNow.Ticks);
+                        if (info != null)
+                        {
+                            MainThread.BeginInvokeOnMainThread(() =>
+                                StatusLabel.Text = $"Доступно обновление {info.Version} — нажмите «Проверить обновления и установить».");
+                        }
+                    }
+                    catch { /* тихо */ }
+                });
+            }
+        }
+        catch { /* автопроверка не критична */ }
     }
 
     private async void Scan_Clicked(object? sender, EventArgs e)
@@ -147,6 +172,52 @@ public partial class MainPage : ContentPage
         catch (Exception ex)
         {
             StatusLabel.Text = $"Не удалось подключиться: {ex.Message}";
+        }
+    }
+
+    private async void CheckUpdates_Clicked(object? sender, EventArgs e)
+    {
+        StatusLabel.Text = "Проверка обновлений…";
+        try
+        {
+            string current = AppInfo.Current.VersionString;
+            var (info, ok) = await UpdateService.CheckAsync(current);
+            Preferences.Set("lh_lastupd", DateTime.UtcNow.Ticks);
+            if (!ok)
+            {
+                StatusLabel.Text = "Не удалось проверить обновления (нет сети или GitHub недоступен).";
+                return;
+            }
+            if (info == null)
+            {
+                StatusLabel.Text = $"Установлена последняя версия ({current}).";
+                return;
+            }
+
+            string apkPath = UpdateInstaller.CacheApkPath(info.Version);
+            if (!File.Exists(apkPath))
+            {
+                StatusLabel.Text = $"Найдена версия {info.Version}. Скачиваю обновление…";
+                var progress = new Progress<long>(done =>
+                    MainThread.BeginInvokeOnMainThread(() =>
+                        StatusLabel.Text = $"Скачиваю обновление {info.Version}… {done / 1048576} МБ"));
+                await UpdateService.DownloadAsync(info.ApkUrl, apkPath, progress);
+            }
+
+            if (!UpdateInstaller.CanInstallPackages())
+            {
+                StatusLabel.Text = $"Обновление {info.Version} скачано. Разрешите установку неизвестных приложений для LockHunter — и нажмите кнопку ещё раз.";
+                UpdateInstaller.OpenInstallPermissionSettings();
+                return;
+            }
+
+            StatusLabel.Text = $"Устанавливаю версию {info.Version}…";
+            UpdateInstaller.OpenApk(apkPath);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            StatusLabel.Text = $"Ошибка обновления: {ex.Message}";
         }
     }
 

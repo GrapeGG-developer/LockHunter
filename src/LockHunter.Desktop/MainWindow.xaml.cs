@@ -53,7 +53,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1.2.0.2"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1.2.0.3"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -129,6 +129,30 @@ public partial class MainWindow : Window
                 try { await ConnectRelayInternal(); }
                 catch (Exception ex) { Log($"Релей: автоподключение не удалось: {ex.Message}"); }
             }
+        });
+
+        // Авто-проверка обновлений не чаще раза в сутки (тихо, в фоне).
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            try
+            {
+                if ((DateTime.UtcNow - Cfg.LastUpdateCheckUtc).TotalDays < 1) return;
+                var current = Version.TryParse(Cfg.AppVersion, out var v) ? v : new Version(0, 0, 0, 0);
+                var info = await UpdateService.CheckAsync(current);
+                Cfg.LastUpdateCheckUtc = DateTime.UtcNow;
+                _configService!.Save();
+                if (info != null)
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        Log($"Доступно обновление {info.Tag}. Откройте «Настройки» → «Проверить обновления» для установки.");
+                        UpdateResultText.Text = $"Доступна версия {info.Tag}. Нажмите «Проверить обновления» для установки в приложении.";
+                        _tray?.ShowBalloon("LockHunter", $"Доступна версия {info.Tag}. Откройте Настройки для обновления.");
+                    });
+                }
+            }
+            catch { /* тихая проверка: без сети молчим */ }
         });
 
         if (Cfg.LockOnBoot)
@@ -1010,11 +1034,36 @@ public partial class MainWindow : Window
         UpdateResultText.Text = "Проверка обновлений…";
         try
         {
-            UpdateResultText.Text = await UpdateService.CheckForUpdatesAsync(Cfg.AppVersion);
+            var current = Version.TryParse(Cfg.AppVersion, out var v) ? v : new Version(0, 0, 0, 0);
+            var info = await UpdateService.CheckAsync(current);
+            Cfg.LastUpdateCheckUtc = DateTime.UtcNow;
+            _configService!.Save();
+            if (info == null)
+            {
+                UpdateResultText.Text = $"Установлена последняя версия ({Cfg.AppVersion}).";
+                return;
+            }
+
+            var confirm = MessageBox.Show(this,
+                $"Доступна версия {info.Tag}.\n\nСкачать и установить сейчас? Приложение перезапустится, настройки и привязка телефона сохранятся.",
+                "Обновление LockHunter", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                UpdateResultText.Text = $"Доступна версия {info.Tag}: {info.PageUrl}";
+                return;
+            }
+
+            UpdateResultText.Text = $"Скачивание версии {info.Tag}… 0 МБ";
+            var progress = new Progress<long>(done =>
+                UpdateResultText.Text = $"Скачивание версии {info.Tag}… {done / 1048576} МБ");
+            string appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppDomain.CurrentDomain.BaseDirectory;
+            await UpdateService.DownloadAndInstallAsync(info, appDir, progress);
+            UpdateResultText.Text = "Обновление применено, перезапуск…";
+            ExitApp(); // bat-скрипт заменит файлы после выхода и запустит новую версию
         }
         catch (Exception ex)
         {
-            UpdateResultText.Text = $"Не удалось проверить обновления: {ex.Message}";
+            UpdateResultText.Text = $"Не удалось проверить/установить обновления: {ex.Message}";
         }
     }
 }

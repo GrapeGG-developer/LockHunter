@@ -34,9 +34,24 @@ jobs:
       - name: Install MAUI Android workload
         working-directory: src/LockHunter.Mobile
         run: dotnet workload install maui-android
-      - name: Build APK (Debug-signed, installable)
+      - name: Build APK (Release signed при наличии секрета, иначе Debug)
         working-directory: src/LockHunter.Mobile
-        run: dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -c Debug -p:AndroidPackageFormat=apk
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if ($env:ANDROID_KEYSTORE_B64) {
+            $ks = Join-Path $env:RUNNER_TEMP "release.keystore"
+            [IO.File]::WriteAllBytes($ks, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_B64))
+            dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -c Release -p:AndroidPackageFormat=apk -p:AndroidKeyStore=$ks -p:AndroidKeyAlias=$env:ANDROID_KEY_ALIAS -p:KeyStorePassword=$env:ANDROID_KEYSTORE_PASSWORD -p:AndroidKeyPassword=$env:ANDROID_KEYSTORE_PASSWORD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "Signing secret отсутствует — собираю Debug APK (подпись тестовая)"
+            dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -c Debug -p:AndroidPackageFormat=apk
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Prepare APK
         shell: pwsh
         run: |

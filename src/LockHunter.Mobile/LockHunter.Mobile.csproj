@@ -8,12 +8,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationTitle>LockHunter</ApplicationTitle>
+    <ApplicationDisplayVersion>1.2.0.3</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <ApplicationId>com.lockhunter.app</ApplicationId>
     <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>
   <ItemGroup>
-    <MauiIcon Include="Resources\appicon.png" />
+    <MauiIcon Include="Resources\appicon.png" Color="#002518" />
     <MauiSplashScreen Include="Resources\appicon.png" BaseSize="128,128" Color="#0B0E12" />
     <MauiImage Include="Resources\Images\logo.png" />
   </ItemGroup>

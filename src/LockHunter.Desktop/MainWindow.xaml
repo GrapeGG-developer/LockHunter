@@ -16,10 +16,8 @@
             <Ellipse Width="280" Height="280" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-100,-80,0" Fill="{StaticResource GlowPurple}" Opacity="0.55" IsHitTestVisible="False" />
             <Ellipse Width="260" Height="260" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-90,0,0,-90" Fill="{StaticResource GlowCyan}" Opacity="0.4" IsHitTestVisible="False" />
             <DockPanel>
-                <Image DockPanel.Dock="Top" Height="178" Margin="10,8,10,2" Stretch="Uniform"
+                <Image DockPanel.Dock="Top" Height="212" Margin="10,8,10,2" Stretch="Uniform"
                        Source="pack://application:,,,/Assets/logo-transparent.png" />
-                <TextBlock DockPanel.Dock="Top" Text="LockHunter" FontSize="20" FontWeight="Bold"
-                           Foreground="{StaticResource TitleGradient}" HorizontalAlignment="Center" />
                 <TextBlock DockPanel.Dock="Top" Text="USB key locker" FontSize="12"
                            Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" />
                 <StackPanel DockPanel.Dock="Top">
@@ -31,7 +29,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.2.0.2" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1.2.0.3" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>

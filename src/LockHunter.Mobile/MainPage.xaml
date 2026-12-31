@@ -17,6 +17,7 @@
 
             <Label Text="URL релея (подставляется из QR; можно поправить вручную)" />
             <Entry x:Name="RelayUrlEntry" Placeholder="http://192.168.1.10:8080" Keyboard="Url" />
+            <Button Text="Проверить обновления и установить" Clicked="CheckUpdates_Clicked" />
             <Button Text="Переподключиться к релею" Clicked="ManualReconnect_Clicked" />
 
             <Label x:Name="StatusLabel" TextColor="{StaticResource Muted}" />

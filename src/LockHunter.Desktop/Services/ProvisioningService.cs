@@ -45,7 +45,7 @@ public static class ProvisioningService
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
         string volumePath = $@"\\.\{driveLetter}:";
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.2" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.3" };
 
         using var stream = new FileStream(volumePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
         using (var fs = HunterFileSystem.Create(stream, leaveOpen: true))

@@ -40,7 +40,8 @@ jobs:
           $text = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
           $shown = $text -match "MainWindow shown"
           if (-not $alive -or -not $shown) {
-            Write-Host "SMOKE FAIL alive=$alive shown=$shown"
+            $code = if ($alive) { "running" } else { $p.ExitCode }
+            Write-Host "SMOKE FAIL alive=$alive shown=$shown exitCode=$code"
             if ($text) { Write-Host $text.Substring([Math]::Max(0, $text.Length - 3000)) }
             if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
             exit 1

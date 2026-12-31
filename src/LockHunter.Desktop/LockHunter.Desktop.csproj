@@ -8,8 +8,10 @@
     <Nullable>enable</Nullable>
     <AssemblyName>LockHunter</AssemblyName>
     <Version>1207</Version>
-    <FileVersion>1207</FileVersion>
-    <AssemblyVersion>1207</AssemblyVersion>
+    <!-- Внутренние версии сборки обязаны быть четырёхкомпонентными: иначе WPF генерирует
+         resource-locator вида V1207 и приложение падает при загрузке BAML ещё до OnStartup. -->
+    <FileVersion>1207.0.0.0</FileVersion>
+    <AssemblyVersion>1207.0.0.0</AssemblyVersion>
     <RootNamespace>LockHunter.Desktop</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- allows building (not running) on Linux for CI smoke-checks of the markup -->

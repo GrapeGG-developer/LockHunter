@@ -26,6 +26,7 @@ public static class ProvisioningService
 
     private const uint IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x2D108;
     private const uint IOCTL_DISK_GET_LENGTH_INFO = 0x000700E4;
+    private const uint IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x560000;
     private const uint FSCTL_LOCK_VOLUME = 0x90018;
     private const uint FSCTL_DISMOUNT_VOLUME = 0x90020;
 
@@ -62,22 +63,49 @@ public static class ProvisioningService
         if (driveLetter.Equals(systemLetter, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Нельзя форматировать системный диск!");
 
-        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.4" };
+        var key = new HunterKey { DeviceName = deviceName, AppVersion = "1.2.0.5" };
 
-        // Блокируем том на всё время сырой записи (handle закрывается после using-блока → Windows смонтирует том обратно).
-        using var volumeLock = TryLockAndDismountVolume(driveLetter);
-        using var stream = OpenRawDevice(driveLetter, write: true);
-        long length = TryGetDeviceLength(stream) ?? throw new InvalidOperationException(
-            $"Не удалось определить размер носителя {driveLetter}:. Закройте окна Проводника для этого диска и попробуйте ещё раз.");
+        string volumePath = $@"\\.\{driveLetter}:";
+        // КРИТИЧНО: номер физического диска определяем ДО блокировки тома.
+        // После FSCTL_LOCK_VOLUME + DISMOUNT том заново открыть нельзя (Access denied) —
+        // v1.2.0.4 именно так падал с 80070005 на \\.{letter}:, хотя запущен был от администратора.
+        string? physicalPath = TryGetPhysicalDrivePath(volumePath);
 
-        using (var fs = HunterFileSystem.Create(stream, length, leaveOpen: true))
+        FileStream stream;
+        FileStream? volumeLock = null;
+        bool lockIsStreamItself = false;
+        if (physicalPath != null)
         {
-            key.VolumeGuid = fs.VolumeGuid;
-            byte[] hunter = HunterFormat.Create(key);
-            fs.WriteFile(HunterFileName, hunter);
-            stream.Flush();
-            return new ProvisionResult(fs.VolumeGuid, key.KeyId,
-                HunterFormat.GetPublicKeyFingerprint(hunter) ?? string.Empty, driveLetter);
+            // Сначала открываем физический диск, затем блокируем/размонтируем том и держим его handle до конца записи.
+            stream = OpenDevicePath(physicalPath, driveLetter, write: true);
+            volumeLock = TryLockAndDismountVolume(driveLetter);
+        }
+        else
+        {
+            // Фолбэк: открываем том ДО блокировки и блокируем через тот же самый handle.
+            stream = OpenDevicePath(volumePath, driveLetter, write: true);
+            lockIsStreamItself = TryLockOnHandle(stream);
+        }
+
+        try
+        {
+            long length = TryGetDeviceLength(stream) ?? throw new InvalidOperationException(
+                $"Не удалось определить размер носителя {driveLetter}: ({physicalPath ?? volumePath}). Закройте окна Проводника для этого диска и попробуйте ещё раз.");
+
+            using (var fs = HunterFileSystem.Create(stream, length, leaveOpen: true))
+            {
+                key.VolumeGuid = fs.VolumeGuid;
+                byte[] hunter = HunterFormat.Create(key);
+                fs.WriteFile(HunterFileName, hunter);
+                stream.Flush();
+                return new ProvisionResult(fs.VolumeGuid, key.KeyId,
+                    HunterFormat.GetPublicKeyFingerprint(hunter) ?? string.Empty, driveLetter);
+            }
+        }
+        finally
+        {
+            stream.Dispose();
+            if (!lockIsStreamItself) volumeLock?.Dispose();
         }
     }
 
@@ -159,11 +187,17 @@ public static class ProvisioningService
         return v[..1];
     }
 
-    /// <summary>Открыть устройство: сначала физический диск (номер — через IOCTL по тому), фолбэк — сам том.</summary>
+    /// <summary>Открыть сырой носитель: сначала физический диск (номер — через IOCTL по тому), фолбэк — сам том.
+    /// Для вотчера (чтение): блокировки тома здесь нет, поэтому порядок не критичен.</summary>
     private static FileStream OpenRawDevice(string letter, bool write)
     {
         string volumePath = $@"\\.\{letter}:";
         string path = TryGetPhysicalDrivePath(volumePath) ?? volumePath;
+        return OpenDevicePath(path, letter, write);
+    }
+
+    private static FileStream OpenDevicePath(string path, string letter, bool write)
+    {
         try
         {
             return new FileStream(path, FileMode.Open,
@@ -173,18 +207,20 @@ public static class ProvisioningService
         {
             string code = ex is Win32Exception we ? we.NativeErrorCode.ToString() : ex.HResult.ToString("X8");
             throw new InvalidOperationException(
-                $"Не удалось открыть носитель {letter}: (код {code}) {ex.Message}. Устройство: {path}. " +
+                $"Не удалось открыть носитель {letter}: (код {code}). Устройство: {path}. " +
                 "Закройте окна Проводника для этого диска, завершите программы, использующие флешку, " +
                 "не вынимайте носитель и запустите LockHunter от администратора.", ex);
         }
     }
 
-    /// <summary>Номер физического диска тома через IOCTL_STORAGE_GET_DEVICE_NUMBER (read-only handle тома).</summary>
+    /// <summary>Номер физического диска тома: сначала IOCTL_STORAGE_GET_DEVICE_NUMBER,
+    /// затем IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS (read-only handle тома). ВАЖНО: вызывать ДО FSCTL_LOCK_VOLUME.</summary>
     private static string? TryGetPhysicalDrivePath(string volumePath)
     {
         try
         {
             using var vol = new FileStream(volumePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
             byte[] buf = new byte[12]; // STORAGE_DEVICE_NUMBER: DeviceType, DeviceNumber, PartitionNumber
             if (DeviceIoControl(vol.SafeFileHandle, IOCTL_STORAGE_GET_DEVICE_NUMBER,
                     IntPtr.Zero, 0, buf, (uint)buf.Length, out uint ret, IntPtr.Zero) && ret >= 12)
@@ -192,9 +228,33 @@ public static class ProvisioningService
                 uint number = BitConverter.ToUInt32(buf, 4);
                 return $@"\\.\PhysicalDrive{number}";
             }
+
+            byte[] ext = new byte[256]; // VOLUME_DISK_EXTENTS: NumberOfDiskExtents + DISK_EXTENT[] (DiskNumber по смещению 8)
+            if (DeviceIoControl(vol.SafeFileHandle, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+                    IntPtr.Zero, 0, ext, (uint)ext.Length, out uint ret2, IntPtr.Zero) && ret2 >= 32 &&
+                BitConverter.ToUInt32(ext, 0) >= 1)
+            {
+                uint diskNumber = BitConverter.ToUInt32(ext, 8);
+                return $@"\\.\PhysicalDrive{diskNumber}";
+            }
         }
         catch { /* фолбэк — работаем через том */ }
         return null;
+    }
+
+    /// <summary>Заблокировать+размонтировать том через УЖЕ открытый handle (фолбэк-путь). true = поток теперь держит блокировку.</summary>
+    private static bool TryLockOnHandle(FileStream stream)
+    {
+        try
+        {
+            if (!DeviceIoControl(stream.SafeFileHandle, FSCTL_LOCK_VOLUME,
+                    IntPtr.Zero, 0, Array.Empty<byte>(), 0, out _, IntPtr.Zero))
+                return false;
+            DeviceIoControl(stream.SafeFileHandle, FSCTL_DISMOUNT_VOLUME,
+                IntPtr.Zero, 0, Array.Empty<byte>(), 0, out _, IntPtr.Zero);
+            return true;
+        }
+        catch { return false; }
     }
 
     /// <summary>Размер устройства: IOCTL_DISK_GET_LENGTH_INFO, фолбэк — Stream.Length.</summary>

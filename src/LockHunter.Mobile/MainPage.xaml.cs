@@ -16,7 +16,9 @@ public partial class MainPage : ContentPage
 
     public MainPage(RelayPhoneService relay, IBiometricAuth biometric)
     {
+        CrashLog.WriteInfo("MainPage ctor enter");
         InitializeComponent();
+        CrashLog.WriteInfo("MainPage XAML loaded");
         _relay = relay;
         _biometric = biometric;
 
@@ -48,6 +50,7 @@ public partial class MainPage : ContentPage
             CrashLog.Write(ex);
             try { StatusLabel.Text = $"Ошибка инициализации: {ex.Message}"; } catch { }
         }
+        CrashLog.WriteInfo("MainPage ctor done");
     }
 
     /// <summary>Камера создаётся лениво по тапу «Сканировать»: падение ZXing-хендлера тогда не роняет старт приложения.</summary>
@@ -68,6 +71,7 @@ public partial class MainPage : ContentPage
 
     protected override async void OnAppearing()
     {
+        CrashLog.WriteInfo("MainPage OnAppearing");
         base.OnAppearing();
         try
         {

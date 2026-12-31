@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="LockHunter.Mobile.MainPage"
              Title="LockHunter"
-             BackgroundColor="{StaticResource Bg}">
+             BackgroundColor="#0B0E12">
     <ScrollView>
         <VerticalStackLayout x:Name="MainLayout" Padding="20" Spacing="10">
             <Image Source="logo.png" HeightRequest="150" Aspect="AspectFill" />

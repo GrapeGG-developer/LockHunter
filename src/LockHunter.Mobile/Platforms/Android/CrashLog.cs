@@ -11,6 +11,9 @@ public static class CrashLog
 {
     public static void Write(Exception ex) => Write(ex.ToString());
 
+    /// <summary>Метки этапов запуска (v1.2.0.5): если снова чёрный экран — по последнему маркеру видно, где застряло.</summary>
+    public static void WriteInfo(string stage) => Write($"[stage] {stage}");
+
     public static void Write(string text)
     {
         try

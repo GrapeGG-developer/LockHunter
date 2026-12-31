@@ -9,6 +9,7 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        CrashLog.WriteInfo("CreateMauiApp enter");
         // Краш-диагностика: падаем — пишем в lockhunter-crash.txt (см. CrashLog).
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
@@ -28,9 +29,15 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<RelayPhoneService>();
         builder.Services.AddSingleton<IBiometricAuth, BiometricAuthService>();
-        builder.Services.AddSingleton<MainPage>();
+        // MainPage НЕ регистрируем синглтоном и не резолвим через DI в CreateWindow (v1.2.0.5):
+        // собираем страницу руками в App.CreateWindow — меньше слоёв между стартом и первым кадром.
 
-        try { return builder.Build(); }
+        try
+        {
+            var app = builder.Build();
+            CrashLog.WriteInfo("MauiApp built");
+            return app;
+        }
         catch (Exception ex) { CrashLog.Write(ex); throw; }
     }
 }

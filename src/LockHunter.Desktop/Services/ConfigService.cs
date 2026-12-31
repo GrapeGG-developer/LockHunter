@@ -23,7 +23,7 @@ public sealed class AppConfig
     public List<LockTheme> CustomThemes { get; set; } = new();
     public Guid? SelectedThemeId { get; set; }
     public string SelectedThemeName { get; set; } = "Tactical HUD";
-    public string AppVersion { get; set; } = "1211";
+    public string AppVersion { get; set; } = "1212";
     /// <summary>Когда последний раз проверяли обновления (авто-проверка не чаще раза в сутки).</summary>
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
     /// <summary>Автоматически отправлять отчёты об ошибках на GitHub (v1211). Работает только с личным токеном ниже.</summary>

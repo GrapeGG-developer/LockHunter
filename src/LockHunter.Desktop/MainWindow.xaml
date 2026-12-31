@@ -30,7 +30,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1211" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1212" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>
@@ -341,22 +341,20 @@
                     </StackPanel>
                     <TextBlock Text="Разблокировка — ТОЛЬКО прошитой флешкой или кнопкой в телефоне. Аварийного PIN на ПК больше нет (удалён в v1.2.0.4): чтобы случайно не закрыться без телефона и ключа, блокировка вообще не включится, пока телефон не привязан." Style="{StaticResource ValueText}" Foreground="{StaticResource MutedBrush}" />
                     <Button Content="Проверить обновления (GitHub Releases)" Style="{StaticResource DarkButton}" HorizontalAlignment="Left" Margin="4,14,4,4" Click="CheckUpdates_Click" />
-                    <TextBlock Text="Компоненты обновляются независимо — обновите только нужное:" Style="{StaticResource LabelText}" />
                     <StackPanel Orientation="Horizontal" Margin="4,2">
-                        <TextBlock x:Name="UpdateDesktopText" Style="{StaticResource ValueText}" Width="450" TextWrapping="Wrap" VerticalAlignment="Center" Text="Программа: не проверено" />
-                        <Button x:Name="UpdateDesktopBtn" Content="Обновить" Style="{StaticResource DarkButton}" Tag="desktop" Click="UpdateComponent_Click" IsEnabled="False" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="4,2">
-                        <TextBlock x:Name="UpdateRelayText" Style="{StaticResource ValueText}" Width="450" TextWrapping="Wrap" VerticalAlignment="Center" Text="Relay (отдельный): не проверено" />
-                        <Button x:Name="UpdateRelayBtn" Content="Обновить" Style="{StaticResource DarkButton}" Tag="relay" Click="UpdateComponent_Click" IsEnabled="False" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="4,2">
-                        <TextBlock x:Name="UpdateAndroidText" Style="{StaticResource ValueText}" Width="450" TextWrapping="Wrap" VerticalAlignment="Center" Text="Приложение телефона: не проверено" />
-                        <Button x:Name="UpdateAndroidBtn" Content="Скачать APK" Style="{StaticResource DarkButton}" Tag="android" Click="UpdateComponent_Click" IsEnabled="False" />
+                        <Button Content="Открыть HunterUpdater…" Style="{StaticResource AccentButton}" Click="OpenUpdater_Click" />
+                        <TextBlock Style="{StaticResource ValueText}" Width="430" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Text="Отдельная мини-программа (рядом с LockHunter.exe) обновляет компоненты по отдельности. Relay и APK телефона с ПК не качаются: Relay встроен в программу, а приложение телефона обновляется само на телефоне." />
                     </StackPanel>
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource ValueText}" TextWrapping="Wrap" />
                     <TextBlock Margin="4,4,4,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                                Text="Скачивание сверяется с контрольными суммами SHA-256 из манифеста релиза (update-manifest.json). Конфиг, привязка телефона и темы при обновлении программы сохраняются." />
+                    <TextBlock Text="О программе" Style="{StaticResource LabelText}" />
+                    <Border Background="#0B0E12" CornerRadius="10" Padding="10" HorizontalAlignment="Left" Margin="4">
+                        <Image Source="pack://application:,,,/Assets/grapescript.png" Width="430" Height="215" Stretch="Uniform" />
+                    </Border>
+                    <TextBlock Margin="4,2,4,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                               Text="LockHunter — блокировщик ПК по USB-ключу. GrapeScript (GrapeGG). Текущая версия — в левом нижнем углу окна. Обновления на ПК выполняет HunterUpdater, приложение телефона обновляется само на телефоне." />
                     <TextBlock Text="Диагностика и отчёты об ошибках" Style="{StaticResource LabelText}" />
                     <StackPanel Orientation="Horizontal" Margin="4,2">
                         <Button Content="Собрать отчёт об ошибках" Style="{StaticResource DarkButton}" Click="ManualReport_Click" />

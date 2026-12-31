@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>HunterUpdater</AssemblyName>
+    <RootNamespace>HunterUpdater</RootNamespace>
+    <Version>1212</Version>
+    <!-- Внутренние версии сборки — четырёхкомпонентные (см. комментарий в Desktop.csproj). -->
+    <FileVersion>1212.0.0.0</FileVersion>
+    <AssemblyVersion>1212.0.0.0</AssemblyVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>

@@ -75,11 +75,14 @@ public static class UpdateService
     /// (размеры + SHA-256 для desktop/relay), иначе — детерминированные имена файлов.</summary>
     private static async Task<IReadOnlyList<UpdateComponent>> BuildComponentsAsync(string tag, CancellationToken ct)
     {
+        // v1212: PC-компоненты — только desktop/updater/assets. Relay встроен в программу,
+        // APK телефона с ПК не качается (телефон обновляется сам), поэтому их здесь нет.
         string baseDl = $"{WebBase}/releases/download/{tag}";
         string desktopFile = $"LockHunter-{tag}-win-x64.zip";
-        string relayFile = $"LockHunter.Relay-{tag}-win-x64.zip";
-        long desktopSize = 0, relaySize = 0;
-        string? desktopSha = null, relaySha = null;
+        string updaterFile = $"HunterUpdater-{tag}-win-x64.zip";
+        string assetsFile = $"LockHunter-Assets-{tag}.zip";
+        long desktopSize = 0, updaterSize = 0, assetsSize = 0;
+        string? desktopSha = null, updaterSha = null, assetsSha = null;
 
         try
         {
@@ -93,11 +96,17 @@ public static class UpdateService
                     desktopSize = GetLong(d, "size");
                     desktopSha = GetStr(d, "sha256");
                 }
-                if (comps.TryGetProperty("relay", out var r))
+                if (comps.TryGetProperty("updater", out var u))
                 {
-                    relayFile = GetStr(r, "file") ?? relayFile;
-                    relaySize = GetLong(r, "size");
-                    relaySha = GetStr(r, "sha256");
+                    updaterFile = GetStr(u, "file") ?? updaterFile;
+                    updaterSize = GetLong(u, "size");
+                    updaterSha = GetStr(u, "sha256");
+                }
+                if (comps.TryGetProperty("assets", out var a))
+                {
+                    assetsFile = GetStr(a, "file") ?? assetsFile;
+                    assetsSize = GetLong(a, "size");
+                    assetsSha = GetStr(a, "sha256");
                 }
             }
         }
@@ -106,8 +115,8 @@ public static class UpdateService
         return new[]
         {
             new UpdateComponent("desktop", "Программа (Desktop)", desktopFile, $"{baseDl}/{desktopFile}", desktopSize, desktopSha),
-            new UpdateComponent("relay", "Relay (отдельный)", relayFile, $"{baseDl}/{relayFile}", relaySize, relaySha),
-            new UpdateComponent("android", "Приложение телефона (Android APK)", $"LockHunter-{tag}.apk", $"{baseDl}/LockHunter-{tag}.apk", 0, null),
+            new UpdateComponent("updater", "HunterUpdater", updaterFile, $"{baseDl}/{updaterFile}", updaterSize, updaterSha),
+            new UpdateComponent("assets", "Пак Assets", assetsFile, $"{baseDl}/{assetsFile}", assetsSize, assetsSha),
         };
     }
 

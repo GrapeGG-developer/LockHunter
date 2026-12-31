@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -59,8 +60,6 @@ public partial class MainWindow : Window
     // Живой предпросмотр редактора тем (v1.2.0.4): дебаунс-таймер + переиспользуемая тема-скретч.
     private DispatcherTimer? _previewTimer;
     private bool _editorLoading;
-    private IReadOnlyList<UpdateComponent> _updateComponents = Array.Empty<UpdateComponent>();
-    private string? _updateTag;
     private readonly LockTheme _editorPreviewTheme = new();
 
     public MainWindow()
@@ -68,7 +67,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1211"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1212"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -1304,9 +1303,6 @@ public partial class MainWindow : Window
     }
 
 
-    private static string UpdateSizeText(UpdateComponent c) =>
-        c.Size > 0 ? $" ({c.Size / 1048576} МБ)" : "";
-
     /// <summary>v1211: тумблер автоотправки отчётов на GitHub.</summary>
     private void AutoCrash_Click(object sender, RoutedEventArgs e)
     {
@@ -1370,6 +1366,8 @@ public partial class MainWindow : Window
         DiagResultText.Text = $"Папка отчётов: {CrashReportService.ReportsDir}";
     }
 
+    /// <summary>v1212: быстрая проверка версии (без скачивания). Само обновление компонентов
+    /// выполняет отдельная мини-программа HunterUpdater — программа себя не обновляет.</summary>
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         UpdateResultText.Text = "Проверка обновлений…";
@@ -1379,26 +1377,12 @@ public partial class MainWindow : Window
             var result = await UpdateService.CheckAsync(current);
             Cfg.LastUpdateCheckUtc = DateTime.UtcNow;
             _configService!.Save();
-            if (result.Status != UpdateCheckStatus.UpdateAvailable || result.Info == null)
-            {
-                UpdateDesktopText.Text = $"Программа: установлена последняя ({Cfg.AppVersion})";
-                UpdateRelayText.Text = "Relay (отдельный): актуальная версия в последнем релизе";
-                UpdateAndroidText.Text = "Приложение телефона: актуальная версия в последнем релизе";
-                UpdateDesktopBtn.IsEnabled = UpdateRelayBtn.IsEnabled = UpdateAndroidBtn.IsEnabled = false;
-                UpdateResultText.Text = result.Status == UpdateCheckStatus.UpToDate
+            UpdateResultText.Text =
+                result.Status == UpdateCheckStatus.UpToDate
                     ? $"Установлена последняя версия ({Cfg.AppVersion})."
-                    : result.Message ?? "Не удалось проверить обновления. Попробуйте позже.";
-                return;
-            }
-
-            var info = result.Info;
-            _updateComponents = info.Components;
-            _updateTag = info.Tag;
-            UpdateDesktopText.Text = $"Программа: {Cfg.AppVersion} → {info.Tag}{UpdateSizeText(info.Components[0])}";
-            UpdateRelayText.Text = $"Relay (отдельный): → {info.Tag}{UpdateSizeText(info.Components[1])}";
-            UpdateAndroidText.Text = $"Приложение телефона: → {info.Tag} (скачивается сюда, установка — на телефоне)";
-            UpdateDesktopBtn.IsEnabled = UpdateRelayBtn.IsEnabled = UpdateAndroidBtn.IsEnabled = true;
-            UpdateResultText.Text = $"Доступна версия {info.Tag}. Нажмите «Обновить» у нужных компонентов — каждый обновляется независимо.";
+                    : result.Status == UpdateCheckStatus.UpdateAvailable && result.Info != null
+                        ? $"Доступна версия {result.Info.Tag}. Обновление компонентов — кнопкой «Открыть HunterUpdater» ниже."
+                        : result.Message ?? "Не удалось проверить обновления. Попробуйте позже.";
         }
         catch (Exception ex)
         {
@@ -1407,68 +1391,27 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>v1209: обновление одного выбранного компонента (программа / Relay / APK телефона).</summary>
-    private async void UpdateComponent_Click(object sender, RoutedEventArgs e)
+    /// <summary>v1212: открыть отдельную мини-программу HunterUpdater рядом с LockHunter.exe.</summary>
+    private void OpenUpdater_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button btn || btn.Tag is not string key) return;
-        var comp = _updateComponents.FirstOrDefault(c => c.Key == key);
-        if (comp == null || _updateTag == null)
+        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppDomain.CurrentDomain.BaseDirectory;
+        string updater = Path.Combine(exeDir, "HunterUpdater.exe");
+        if (!File.Exists(updater))
         {
-            UpdateResultText.Text = "Сначала нажмите «Проверить обновления».";
+            UpdateResultText.Text = "HunterUpdater не найден рядом с программой. Скачайте полный архив новой версии и распакуйте так, чтобы HunterUpdater.exe лежал рядом с LockHunter.exe, затем нажмите кнопку ещё раз.";
+            Log($"HunterUpdater не найден: {updater}");
             return;
         }
-
-        string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppDomain.CurrentDomain.BaseDirectory;
-        var progress = new Progress<long>(done =>
-            UpdateResultText.Text = $"Скачивание {comp.Title} ({_updateTag})… {done / 1048576} МБ");
-
-        btn.IsEnabled = false;
         try
         {
-            if (key == "desktop")
-            {
-                var confirm = MessageBox.Show(this,
-                    $"Обновить программу до {_updateTag}?\n\nПриложение перезапустится, настройки и привязка телефона сохранятся.",
-                    "Обновление LockHunter", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes) return;
-
-                var ver = Version.TryParse(_updateTag.TrimStart('v'), out var vv) ? vv : new Version(0, 0, 0, 0);
-                var info = new UpdateInfo(ver, _updateTag, comp.Url, "", _updateComponents);
-                UpdateResultText.Text = $"Скачивание программы {_updateTag}… 0 МБ";
-                await UpdateService.DownloadAndInstallAsync(info, exeDir, progress, comp.Sha256);
-                UpdateResultText.Text = "Обновление применено, перезапуск…";
-                ExitApp(); // bat-скрипт заменит файлы после выхода и запустит новую версию
-                return;
-            }
-
-            if (key == "relay")
-            {
-                UpdateResultText.Text = $"Скачивание Relay ({_updateTag})… 0 МБ";
-                string destDir = await UpdateService.InstallRelayAsync(comp, exeDir, progress);
-                string? exeName = Directory.EnumerateFiles(destDir, "*.exe").Select(Path.GetFileName).FirstOrDefault();
-                UpdateResultText.Text = $"Relay обновлён в папке {destDir}" +
-                    (exeName != null ? $" — запускайте {exeName} при необходимости." : ".");
-                Log($"Relay обновлён: {destDir}");
-                return;
-            }
-
-            // android: скачиваем APK на ПК, установка — на телефоне (или самообновлением в приложении телефона)
-            string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LockHunter", "updates");
-            string apkDest = Path.Combine(dir, comp.FileName);
-            UpdateResultText.Text = $"Скачивание APK ({_updateTag})… 0 МБ";
-            await UpdateService.DownloadComponentAsync(comp, apkDest, progress);
-            UpdateResultText.Text = $"APK сохранён: {apkDest}. Передайте его на телефон и установите.";
-            Log($"Android APK скачан: {apkDest}");
+            Process.Start(new ProcessStartInfo(updater, $"--dir \"{exeDir}\"") { UseShellExecute = true });
+            UpdateResultText.Text = "HunterUpdater открыт отдельным окном. Выберите компоненты и нажмите «Скачать и установить выбранное».";
+            Log($"Запущен HunterUpdater: {updater}");
         }
         catch (Exception ex)
         {
-            Log($"Обновление компонента {key} не удалось: {ex.Message}");
-            UpdateResultText.Text = $"Не удалось обновить: {ex.Message} (детали — в журнале).";
-        }
-        finally
-        {
-            btn.IsEnabled = true;
+            Log($"Не удалось запустить HunterUpdater: {ex.Message}");
+            UpdateResultText.Text = "Не удалось запустить HunterUpdater (детали — в журнале).";
         }
     }
 }

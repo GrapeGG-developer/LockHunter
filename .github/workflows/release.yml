@@ -29,7 +29,17 @@ jobs:
             "Редактор тем в LockHunter подхватит их автоматически — полные пути вводить не нужно.",
             "Папка создаётся программой сама, даже если вы её удалите."
           )
+          # HunterUpdater (v1212): отдельная мини-программа обновления, кладётся рядом с LockHunter.exe
+          dotnet publish src/HunterUpdater/HunterUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -o "publish/HunterUpdaterOut"
+          Copy-Item "publish/HunterUpdaterOut/HunterUpdater.exe" "$root/Desktop/HunterUpdater.exe" -Force
           Compress-Archive -Path $root -DestinationPath LockHunter-${{ github.ref_name }}-win-x64.zip
+          # Отдельные компонентные архивы для HunterUpdater: сам апдейтер и пак Assets
+          New-Item -ItemType Directory -Force "publish/UpdaterPack" | Out-Null
+          Copy-Item "$root/Desktop/HunterUpdater.exe" "publish/UpdaterPack/HunterUpdater.exe" -Force
+          Compress-Archive -Path "publish/UpdaterPack/HunterUpdater.exe" -DestinationPath "HunterUpdater-${{ github.ref_name }}-win-x64.zip"
+          New-Item -ItemType Directory -Force "publish/AssetsPack/Assets" | Out-Null
+          Copy-Item "$root/Assets/README.txt" "publish/AssetsPack/Assets/README.txt" -Force
+          Compress-Archive -Path "publish/AssetsPack/Assets" -DestinationPath "LockHunter-Assets-${{ github.ref_name }}.zip"
       - name: Smoke test запуска Desktop (BAML/старт)
         shell: pwsh
         run: |
@@ -48,10 +58,6 @@ jobs:
           }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Write-Host "SMOKE OK: главное окно показано"
-      - name: Публикация Relay (win-x64, self-contained, папка)
-        run: |
-          dotnet publish src/LockHunter.Relay/LockHunter.Relay.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -o publish/Relay
-          Compress-Archive -Path publish/Relay -DestinationPath LockHunter.Relay-${{ github.ref_name }}-win-x64.zip
       # Манифест компонентов для по-компонентного обновления (v1209): размеры + SHA-256.
       - name: Сгенерировать update-manifest.json (компоненты и SHA-256)
         shell: pwsh
@@ -59,7 +65,8 @@ jobs:
           $components = [ordered]@{}
           foreach ($entry in @(
             @{ Key = "desktop"; File = "LockHunter-${{ github.ref_name }}-win-x64.zip" },
-            @{ Key = "relay"; File = "LockHunter.Relay-${{ github.ref_name }}-win-x64.zip" }
+            @{ Key = "updater"; File = "HunterUpdater-${{ github.ref_name }}-win-x64.zip" },
+            @{ Key = "assets"; File = "LockHunter-Assets-${{ github.ref_name }}.zip" }
           )) {
             $f = Get-Item $entry.File
             $components[$entry.Key] = [ordered]@{
@@ -78,4 +85,4 @@ jobs:
       - name: Создать GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip LockHunter.Relay-${{ github.ref_name }}-win-x64.zip update-manifest.json --title "LockHunter ${{ github.ref_name }}" --generate-notes
+        run: gh release create ${{ github.ref_name }} LockHunter-${{ github.ref_name }}-win-x64.zip HunterUpdater-${{ github.ref_name }}-win-x64.zip LockHunter-Assets-${{ github.ref_name }}.zip update-manifest.json --title "LockHunter ${{ github.ref_name }}" --generate-notes

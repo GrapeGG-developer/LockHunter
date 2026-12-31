@@ -7,10 +7,16 @@
     <Nullable>enable</Nullable>
     <AssemblyName>HunterUpdater</AssemblyName>
     <RootNamespace>HunterUpdater</RootNamespace>
-    <Version>1212</Version>
+    <Version>1213</Version>
     <!-- Внутренние версии сборки — четырёхкомпонентные (см. комментарий в Desktop.csproj). -->
-    <FileVersion>1212.0.0.0</FileVersion>
-    <AssemblyVersion>1212.0.0.0</AssemblyVersion>
+    <FileVersion>1213.0.0.0</FileVersion>
+    <AssemblyVersion>1213.0.0.0</AssemblyVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>hunterupdater.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="grapescript.png">
+      <LogicalName>HunterUpdater.grapescript.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
 </Project>

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows.Forms;
@@ -64,11 +65,12 @@ internal sealed class MainForm : Form
     private readonly Dictionary<string, Component> _components = new();
 
     private string? _latestTag;
-    private Version? _currentVersion;
 
     public MainForm(string? dirArg)
     {
         Text = "HunterUpdater — обновление LockHunter";
+        BackColor = Color.FromArgb(11, 14, 18);
+        try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
         ClientSize = new Size(780, 580);
         MinimumSize = new Size(640, 460);
         StartPosition = FormStartPosition.CenterScreen;
@@ -77,6 +79,7 @@ internal sealed class MainForm : Form
 
         var title = new Label
         {
+            ForeColor = Color.White,
             Text = "HunterUpdater",
             Font = new Font(Font.FontFamily, 17, FontStyle.Bold),
             AutoSize = true,
@@ -84,22 +87,30 @@ internal sealed class MainForm : Form
         };
         var subtitle = new Label
         {
+            ForeColor = Color.FromArgb(170, 180, 195),
             Text = "GrapeScript • обновление программы и её компонентов на этом ПК (по отдельности)",
             AutoSize = true,
             Location = new Point(14, 44),
         };
+        _currentLabel.ForeColor = Color.FromArgb(200, 208, 220);
         _currentLabel.AutoSize = true;
         _currentLabel.Location = new Point(14, 74);
+        _latestLabel.ForeColor = Color.FromArgb(200, 208, 220);
         _latestLabel.AutoSize = true;
         _latestLabel.Location = new Point(14, 98);
 
+        _desktopCheck.ForeColor = Color.White; _desktopCheck.BackColor = Color.FromArgb(11, 14, 18);
         _desktopCheck.AutoSize = true; _desktopCheck.Location = new Point(14, 130); _desktopCheck.Enabled = false;
+        _updaterCheck.ForeColor = Color.White; _updaterCheck.BackColor = Color.FromArgb(11, 14, 18);
         _updaterCheck.AutoSize = true; _updaterCheck.Location = new Point(14, 160); _updaterCheck.Enabled = false;
+        _assetsCheck.ForeColor = Color.White; _assetsCheck.BackColor = Color.FromArgb(11, 14, 18);
         _assetsCheck.AutoSize = true; _assetsCheck.Location = new Point(14, 190); _assetsCheck.Enabled = false;
 
         _checkBtn.AutoSize = true; _checkBtn.Location = new Point(14, 224);
+        _checkBtn.BackColor = Color.FromArgb(35, 42, 54); _checkBtn.ForeColor = Color.White; _checkBtn.FlatStyle = FlatStyle.Flat;
         _checkBtn.Click += async (_, _) => await CheckUpdatesAsync();
         _applyBtn.AutoSize = true; _applyBtn.Location = new Point(190, 224); _applyBtn.Enabled = false;
+        _applyBtn.BackColor = Color.FromArgb(28, 143, 84); _applyBtn.ForeColor = Color.White; _applyBtn.FlatStyle = FlatStyle.Flat;
         _applyBtn.Click += async (_, _) => await ApplySelectedAsync();
 
         _progress.Location = new Point(14, 262);
@@ -113,18 +124,45 @@ internal sealed class MainForm : Form
         _logBox.ReadOnly = true;
         _logBox.ScrollBars = ScrollBars.Vertical;
         _logBox.Font = new Font("Consolas", 9f);
+        _logBox.BackColor = Color.FromArgb(17, 21, 27); _logBox.ForeColor = Color.FromArgb(220, 225, 232);
 
-        Controls.AddRange(new Control[]
+        PictureBox? banner = null;
+        var bannerImg = LoadBannerImage();
+        if (bannerImg != null)
+        {
+            banner = new PictureBox
+            {
+                Image = bannerImg,
+                SizeMode = PictureBoxSizeMode.StretchImage,
+                Location = new Point(ClientSize.Width - 196, 8),
+                Size = new Size(182, 91),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            };
+        }
+
+        var allControls = new List<Control>
         {
             title, subtitle, _currentLabel, _latestLabel,
             _desktopCheck, _updaterCheck, _assetsCheck,
             _checkBtn, _applyBtn, _progress, _logBox,
-        });
+        };
+        if (banner != null) allControls.Insert(0, banner);
+        Controls.AddRange(allControls.ToArray());
 
         RefreshCurrentVersionLabel();
         Log($"HunterUpdater запущен. Папка программы: {_installDir}");
         if (!File.Exists(Path.Combine(_installDir, "LockHunter.exe")))
             Log("ВНИМАНИЕ: LockHunter.exe в этой папке не найден. Запускайте HunterUpdater из папки программы (рядом с LockHunter.exe) или передайте --dir <папка>.");
+    }
+
+    private static Bitmap? LoadBannerImage()
+    {
+        try
+        {
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("HunterUpdater.grapescript.png");
+            return stream == null ? null : new Bitmap(stream);
+        }
+        catch { return null; }
     }
 
     // ---------- версии/пути ----------
@@ -140,22 +178,93 @@ internal sealed class MainForm : Form
         return Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
     }
 
-    private void RefreshCurrentVersionLabel()
+    // Схема версий dotless: "v1212", "1212" и "1212.0.0.0" — всё одна версия 1212.
+    // -1 — определить не удалось, 0 — компонент не установлен.
+    private static int ParseVersionInt(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return -1;
+        s = s.Trim().TrimStart('v', 'V');
+        int end = 0;
+        while (end < s.Length && char.IsDigit(s[end])) end++;
+        if (end == 0) return -1;
+        return int.TryParse(s.AsSpan(0, end), out var n) ? n : -1;
+    }
+
+    private int GetDesktopInstalledVersion()
     {
         string exe = Path.Combine(_installDir, "LockHunter.exe");
-        _currentVersion = null;
-        string text = "не найдена";
+        if (!File.Exists(exe)) return 0;
         try
         {
-            if (File.Exists(exe))
+            var info = FileVersionInfo.GetVersionInfo(exe);
+            int v = ParseVersionInt(info.FileVersion);
+            if (v < 0) v = ParseVersionInt(info.ProductVersion);
+            return v;
+        }
+        catch { return -1; }
+    }
+
+    private static int GetUpdaterInstalledVersion()
+    {
+        try { return Assembly.GetExecutingAssembly().GetName().Version?.Major ?? -1; }
+        catch { return -1; }
+    }
+
+    private int GetAssetsInstalledVersion()
+    {
+        string assetsDir = Path.Combine(_installDir, "Assets");
+        try
+        {
+            string marker = Path.Combine(assetsDir, "version.txt");
+            if (File.Exists(marker))
             {
-                string? fv = FileVersionInfo.GetVersionInfo(exe).FileVersion;
-                if (Version.TryParse(fv, out var v)) { _currentVersion = v; text = v.Major.ToString(); }
-                else if (!string.IsNullOrEmpty(fv)) text = fv;
+                int v = ParseVersionInt(File.ReadAllText(marker));
+                if (v > 0) return v;
+            }
+            // Маркера нет (установки до v1213): пак Assets поставляется вместе с программой,
+            // поэтому непустая папка Assets считаем установленной в версии самой программы.
+            if (Directory.Exists(assetsDir) && Directory.EnumerateFileSystemEntries(assetsDir).Any())
+            {
+                int dv = GetDesktopInstalledVersion();
+                if (dv > 0) return dv;
             }
         }
         catch { }
-        _currentLabel.Text = $"Установленная версия программы: {text}";
+        return 0;
+    }
+
+    private void RefreshCurrentVersionLabel()
+    {
+        int v = GetDesktopInstalledVersion();
+        _currentLabel.Text = v switch
+        {
+            0 => "Установленная версия программы: не найдена (LockHunter.exe отсутствует)",
+            -1 => "Установленная версия программы: не определена",
+            _ => $"Установленная версия программы: v{v}",
+        };
+    }
+
+    // Состояние чекбокса компонента: уже установленная актуальная версия отключается
+    // и не предлагается к установке; возвращает true, если компонент реально предлагается.
+    private static bool SetComponentState(CheckBox check, string title, long size, int installed, int latest)
+    {
+        string sizeText = FormatSize(size);
+        if (installed > 0 && latest > 0 && installed >= latest)
+        {
+            check.Text = $"{title}{sizeText} — уже установлено (v{installed})";
+            check.Enabled = false;
+            check.Checked = false;
+            return false;
+        }
+        check.Text = installed switch
+        {
+            0 => $"{title}{sizeText} — не установлено, доступно v{latest}",
+            -1 => $"{title}{sizeText} — установленная версия не определена, доступна v{latest}",
+            _ => $"{title}{sizeText} — установлено v{installed}, доступно v{latest}",
+        };
+        check.Enabled = true;
+        check.Checked = true;
+        return true;
     }
 
     private static string FormatSize(long bytes) => bytes > 0 ? $" ({bytes / 1048576.0:0.0} МБ)" : "";
@@ -227,20 +336,18 @@ internal sealed class MainForm : Form
             _components.Clear();
             foreach (var c in await FetchComponentsAsync(tag)) _components[c.Key] = c;
 
-            bool newer = Version.TryParse(tag.TrimStart('v'), out var lv) &&
-                         (_currentVersion == null || lv > _currentVersion);
-            _desktopCheck.Text = $"Программа (LockHunter.exe){FormatSize(_components["desktop"].Size)}";
-            _updaterCheck.Text = $"HunterUpdater (эта мини-программа){FormatSize(_components["updater"].Size)}";
-            _assetsCheck.Text = $"Пак Assets (ваши файлы не затираются){FormatSize(_components["assets"].Size)}";
-
-            _desktopCheck.Enabled = _updaterCheck.Enabled = _assetsCheck.Enabled = true;
-            _desktopCheck.Checked = newer;
-            _updaterCheck.Checked = newer;
-            _assetsCheck.Checked = false;
-            _applyBtn.Enabled = true;
-            Log(newer
-                ? $"Доступна версия {tag}. Отметьте нужные компоненты и нажмите «Скачать и установить выбранное»."
-                : $"Установлена последняя версия ({tag}). Можно обновить компоненты принудительно (отметки выше).");
+            int latest = ParseVersionInt(tag);
+            int dInst = GetDesktopInstalledVersion();
+            int uInst = GetUpdaterInstalledVersion();
+            int aInst = GetAssetsInstalledVersion();
+            bool anyOffer = false;
+            anyOffer |= SetComponentState(_desktopCheck, "Программа (LockHunter.exe)", _components["desktop"].Size, dInst, latest);
+            anyOffer |= SetComponentState(_updaterCheck, "HunterUpdater (эта мини-программа)", _components["updater"].Size, uInst, latest);
+            anyOffer |= SetComponentState(_assetsCheck, "Пак Assets (ваши файлы не затираются)", _components["assets"].Size, aInst, latest);
+            _applyBtn.Enabled = anyOffer;
+            Log(anyOffer
+                ? $"Доступна версия {tag}. Отмечены компоненты, которые нужно обновить или установить; снятая отметка компонент пропустит."
+                : $"Всё актуально: установлена последняя версия ({tag}). Обновлять нечего.");
         }
         catch (Exception ex) { Log($"Ошибка проверки: {ex.Message}"); }
         finally { SetBusy(false); }
@@ -388,6 +495,12 @@ internal sealed class MainForm : Form
             File.Copy(file, dest);
             copied++;
         }
+        try
+        {
+            if (!string.IsNullOrEmpty(_latestTag))
+                File.WriteAllText(Path.Combine(destRoot, "version.txt"), _latestTag);
+        }
+        catch { }
         Log($"Assets: добавлено файлов {copied}, пропущено существующих {skipped} (ваши файлы не затерты).");
     }
 

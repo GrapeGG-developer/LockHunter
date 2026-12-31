@@ -41,7 +41,7 @@ public sealed class EmbeddedRelayService(int port = 8080) : IAsyncDisposable
         var app = builder.Build();
         app.UseCors();
         app.MapHub<LockHunterHub>("/hub/lockhunter");
-        app.MapGet("/health", () => Results.Ok(new { status = "ok", product = "LockHunter Relay (built-in)", version = "1212" }));
+        app.MapGet("/health", () => Results.Ok(new { status = "ok", product = "LockHunter Relay (built-in)", version = "1213" }));
         app.MapPost("/api/pairings", (RelayStore store) =>
         {
             var info = store.CreatePairing();

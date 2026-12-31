@@ -29,6 +29,7 @@ jobs:
             "Редактор тем в LockHunter подхватит их автоматически — полные пути вводить не нужно.",
             "Папка создаётся программой сама, даже если вы её удалите."
           )
+          Set-Content -Path "$root/Assets/version.txt" -Encoding UTF8 -Value "${{ github.ref_name }}"
           # HunterUpdater (v1212): отдельная мини-программа обновления, кладётся рядом с LockHunter.exe
           dotnet publish src/HunterUpdater/HunterUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -o "publish/HunterUpdaterOut"
           Copy-Item "publish/HunterUpdaterOut/HunterUpdater.exe" "$root/Desktop/HunterUpdater.exe" -Force
@@ -39,6 +40,7 @@ jobs:
           Compress-Archive -Path "publish/UpdaterPack/HunterUpdater.exe" -DestinationPath "HunterUpdater-${{ github.ref_name }}-win-x64.zip"
           New-Item -ItemType Directory -Force "publish/AssetsPack/Assets" | Out-Null
           Copy-Item "$root/Assets/README.txt" "publish/AssetsPack/Assets/README.txt" -Force
+          Copy-Item "$root/Assets/version.txt" "publish/AssetsPack/Assets/version.txt" -Force
           Compress-Archive -Path "publish/AssetsPack/Assets" -DestinationPath "LockHunter-Assets-${{ github.ref_name }}.zip"
       - name: Smoke test запуска Desktop (BAML/старт)
         shell: pwsh

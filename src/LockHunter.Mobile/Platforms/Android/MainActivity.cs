@@ -98,7 +98,7 @@ public class MainActivity : Activity
     {
         var d = new GradientDrawable();
         d.SetColor(color);
-        d.CornerRadius = Dp(radiusDp);
+        d.SetCornerRadius(Dp(radiusDp));
         return d;
     }
 
@@ -109,7 +109,7 @@ public class MainActivity : Activity
         root.SetPadding((int)Dp(20), (int)Dp(20), (int)Dp(20), (int)Dp(28));
 
         var logo = new ImageView(this);
-        logo.SetImageResource(Resource.Drawable.logo);
+        logo.SetImageResource(Resources.GetIdentifier("logo", "drawable", PackageName));
         logo.SetScaleType(ImageView.ScaleType.FitCenter);
         logo.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)Dp(150));
         root.AddView(logo);
@@ -132,8 +132,8 @@ public class MainActivity : Activity
         _relayUrl = new EditText(this)
         {
             Hint = "http://192.168.1.10:8080",
-            SingleLine = true,
         };
+        _relayUrl.SetSingleLine(true);
         _relayUrl.InputType = InputTypes.ClassText | InputTypes.TextVariationUri;
         _relayUrl.SetTextColor(ColText);
         _relayUrl.SetHintTextColor(ColMuted);
@@ -222,7 +222,7 @@ public class MainActivity : Activity
 
     private string CurrentVersion()
     {
-        try { return PackageManager.GetPackageInfo(PackageName, PackageInfoFlags.None)?.VersionName ?? "?"; }
+        try { return PackageManager.GetPackageInfo(PackageName, 0)?.VersionName ?? "?"; }
         catch { return "?"; }
     }
 
@@ -316,7 +316,7 @@ public class MainActivity : Activity
         {
             string tail = _crashTailCache ?? CrashLog.ReadTail(1600) ?? "(lockhunter-crash.txt не найден)";
             string report = $"LockHunter Android {CurrentVersion()}\n{DeviceDescription()}\n\n{tail}";
-            var cm = GetSystemService(ClipboardService) as ClipboardManager;
+            var cm = GetSystemService(ClipboardService) as global::Android.Content.ClipboardManager;
             cm?.SetPrimaryClip(ClipData.NewPlainText("LockHunter report", report));
             SetStatus("Отчёт скопирован в буфер обмена — вставьте его в сообщение разработчику.");
         }
@@ -397,7 +397,7 @@ public class MainActivity : Activity
     {
         try
         {
-            var cm = GetSystemService(ClipboardService) as ClipboardManager;
+            var cm = GetSystemService(ClipboardService) as global::Android.Content.ClipboardManager;
             string? text = cm?.PrimaryClip?.GetItemAt(0)?.Text?.ToString();
             if (string.IsNullOrWhiteSpace(text))
             {

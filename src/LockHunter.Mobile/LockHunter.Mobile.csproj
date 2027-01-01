@@ -17,6 +17,15 @@
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Ресурсы лежат в Platforms/Android/Resources (структура бывшего MAUI-проекта).
+         В обычном .NET Android-проекте SDK по умолчанию берёт только Resources\ в корне,
+         поэтому включаем каталог явно (иначе AAPT: style/LockHunterTheme not found). -->
+    <AndroidResource Include="Platforms\Android\Resources\values\styles.xml" />
+    <AndroidResource Include="Platforms\Android\Resources\xml\file_paths.xml" />
+    <AndroidResource Include="Platforms\Android\Resources\mipmap-*\*.png" />
+    <AndroidResource Include="Platforms\Android\Resources\drawable-nodpi\*.png" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0" />
     <!-- Только ядро ZXing (декодер QR в нативном экране сканирования). ZXing.Net.Maui убран:
          его UseBarcodeReader() инициализировал CameraX при старте и давал чёрный экран (v1208). -->

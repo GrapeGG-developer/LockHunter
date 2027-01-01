@@ -204,7 +204,8 @@
                                 PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                 IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Slide">
                                 <Border Background="#141E33" BorderBrush="#3B4B74" BorderThickness="1" CornerRadius="8"
-                                    MaxHeight="{TemplateBinding MaxDropDownHeight}" MinWidth="{TemplateBinding ActualWidth}">
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}" MinWidth="{TemplateBinding ActualWidth}"
+                                    MaxWidth="620">
                                     <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
                                     </ScrollViewer>

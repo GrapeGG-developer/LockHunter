@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _configService = new ConfigService();
-        Cfg.AppVersion = "1213"; // всегда текущая метка, а не та, что осталась в старом config.json
+        Cfg.AppVersion = "1214"; // всегда текущая метка, а не та, что осталась в старом config.json
 
         // --- первичный UI из конфига ---
         RelayUrlText.Text = Cfg.RelayUrl;
@@ -335,9 +335,11 @@ public partial class MainWindow : Window
         foreach (var d in drives)
         {
             string letter = d.Name.TrimEnd('\\').TrimEnd(':');
+            string caption = $"{letter}:  {d.VolumeLabel}  •  {FormatSize(d.TotalSize)}";
             DriveCombo.Items.Add(new ComboBoxItem
             {
-                Content = $"{letter}:  {d.VolumeLabel}  •  {FormatSize(d.TotalSize)}",
+                Content = caption,
+                ToolTip = caption,
                 Tag = letter,
             });
         }
@@ -1342,7 +1344,7 @@ public partial class MainWindow : Window
                 {
                     DiagResultText.Text = $"Отчёт сохранён: {path}\nОтправка на GitHub…";
                     string text = File.ReadAllText(path);
-                    string? url = await CrashReportService.SendReportAsync(text, "manual-settings");
+                    string? url = await CrashReportService.SendReportAsync(text, "manual-settings", force: true);
                     DiagResultText.Text = url != null
                         ? $"Отчёт сохранён и отправлен на GitHub: {url}"
                         : $"Отчёт сохранён: {path}. Автоотправка не удалась (детали — в lockhunter.log, строка «Crash auto-send»).";

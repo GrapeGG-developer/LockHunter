@@ -24,7 +24,7 @@ public static class CrashReportService
     private static readonly object _gate = new();
 
     /// <summary>Записать отчёт; возвращает путь к файлу или null при повторе в пределах троттлинга/ошибке записи.</summary>
-    public static string? WriteReport(string source, Exception ex, string throttleKey, int throttleSeconds = 60)
+    public static string? WriteReport(string source, Exception ex, string throttleKey, int throttleSeconds = 60, bool fireAutoSend = true)
     {
         lock (_gate)
         {
@@ -59,7 +59,7 @@ public static class CrashReportService
             Directory.CreateDirectory(ReportsDir);
             string text = sb.ToString();
             File.WriteAllText(path, text);
-            FireAutoSend(text, source);
+            if (fireAutoSend) FireAutoSend(text, source);
             return path;
         }
         catch { return null; }
@@ -69,7 +69,8 @@ public static class CrashReportService
     public static string? WriteManualReport()
     {
         var ex = new Exception("Ручной диагностический отчёт, собранный пользователем из настроек.");
-        return WriteReport("manual-settings", ex, "manual", throttleSeconds: 0);
+        // Ручной отчёт отправляет сам ManualReport_Click (с силой, мимо троттлинга) — здесь автоотправку не дёргаем, иначе дубль/гонка.
+        return WriteReport("manual-settings", ex, "manual", throttleSeconds: 0, fireAutoSend: false);
     }
 
     private static string SafeVersion()
@@ -174,14 +175,18 @@ public static class CrashReportService
     }
 
     /// <summary>Отправить отчёт issue на GitHub. Возвращает URL issue или null (выключено/троттлинг/ошибка — ошибка в StartupTrace).</summary>
-    public static async Task<string?> SendReportAsync(string reportText, string sourceTitle)
+    public static async Task<string?> SendReportAsync(string reportText, string sourceTitle, bool force = false)
     {
         var (enabled, token) = ReadAutoSendSettings();
         if (!enabled || string.IsNullOrEmpty(token)) return null;
 
         lock (_gate)
         {
-            if ((DateTime.Now - _lastAutoSendAt).TotalMinutes < 5) return null;
+            if (!force && (DateTime.Now - _lastAutoSendAt).TotalMinutes < 5)
+            {
+                App.StartupTrace("Crash auto-send skipped: throttle (5 мин с прошлой отправки).");
+                return null;
+            }
             _lastAutoSendAt = DateTime.Now;
         }
 
@@ -221,13 +226,36 @@ public static class CrashReportService
         }
     }
 
+    /// <summary>Задача текущей фоновой автоотправки (для ожидания при фатальном краше AppDomain).</summary>
+    public static Task? LastSendTask { get; private set; }
+
+    /// <summary>Человекочитаемое состояние автоотправки — пишется в лог при старте программы.</summary>
+    public static string DescribeAutoSendState()
+    {
+        var (enabled, token) = ReadAutoSendSettings();
+        if (!enabled) return "выключена (Настройки → Диагностика)";
+        return string.IsNullOrEmpty(token)
+            ? "ВКЛЮЧЕНА, но токен GitHub не задан — укажите его в Настройки → Диагностика"
+            : "включена, токен задан";
+    }
+
     private static void FireAutoSend(string reportText, string source)
     {
         try
         {
             var (enabled, token) = ReadAutoSendSettings();
-            if (!enabled || string.IsNullOrEmpty(token)) return;
-            _ = Task.Run(async () =>
+            if (!enabled)
+            {
+                App.StartupTrace("Crash auto-send: отключена в настройках — отчёт только в файл.");
+                return;
+            }
+            if (string.IsNullOrEmpty(token))
+            {
+                App.StartupTrace("Crash auto-send: включена, но токен GitHub не задан — отчёт только в файл.");
+                return;
+            }
+            App.StartupTrace("Crash auto-send: отправка отчёта на GitHub…");
+            LastSendTask = Task.Run(async () =>
             {
                 try { await SendReportAsync(reportText, source); } catch { }
             });

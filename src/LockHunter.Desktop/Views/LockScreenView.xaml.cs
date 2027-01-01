@@ -174,12 +174,17 @@ public partial class LockScreenView : UserControl
     private void StartShineSweep()
     {
         ShineCanvas.Visibility = Visibility.Visible;
+        // Canvas.Left не работает: сам ShineCanvas — ребёнок Grid, а не Canvas, и прикреплённое
+        // свойство на нём не резолвится (InvalidOperationException при Begin). Двигаем холст
+        // блика через TranslateTransform — работает при любом родителе.
+        ShineCanvas.RenderTransform = new TranslateTransform();
         var anim = new DoubleAnimation(-280, 2000, TimeSpan.FromSeconds(6.5))
         {
             RepeatBehavior = RepeatBehavior.Forever,
         };
         Storyboard.SetTarget(anim, ShineCanvas);
-        Storyboard.SetTargetProperty(anim, new PropertyPath("Canvas.Left"));
+        Storyboard.SetTargetProperty(anim,
+            new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
         var sb = new Storyboard();
         sb.Children.Add(anim);
         try { sb.Begin(); }

@@ -62,7 +62,11 @@ public partial class App : System.Windows.Application
         {
             StartupTrace($"UNHANDLED (AppDomain): {ex.ExceptionObject}");
             if (ex.ExceptionObject is Exception aex)
+            {
                 Services.CrashReportService.WriteReport("AppDomain", aex, "appdomain");
+                // Фатальный краш: процесс сейчас умрёт — даём фоновой автоотправке шанс уйти (до 10 сек).
+                try { Services.CrashReportService.LastSendTask?.Wait(TimeSpan.FromSeconds(10)); } catch { }
+            }
         };
         TaskScheduler.UnobservedTaskException += (_, ex) =>
         {
@@ -70,6 +74,7 @@ public partial class App : System.Windows.Application
             Services.CrashReportService.WriteReport("TaskScheduler", ex.Exception, "task");
             ex.SetObserved();
         };
+        StartupTrace($"Crash auto-send: {Services.CrashReportService.DescribeAutoSendState()}");
 
         StartHidden = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
 

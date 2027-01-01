@@ -40,11 +40,19 @@ public partial class LockWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_allowClose)
+        try
         {
-            e.Cancel = true;
-            return;
+            if (!_allowClose)
+            {
+                e.Cancel = true;
+                return;
+            }
+            base.OnClosing(e);
         }
-        base.OnClosing(e);
+        catch
+        {
+            // Ошибка закрытия не должна ни ронять приложение, ни пропускать блокировку.
+            if (!_allowClose) e.Cancel = true;
+        }
     }
 }

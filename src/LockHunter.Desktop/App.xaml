@@ -163,6 +163,32 @@
             <Setter Property="FontSize" Value="14" />
         </Style>
 
+        <!-- Кнопка комбобокса — общим стилем-ресурсом, как в стандартной теме WPF:
+             инлайн-шаблон, вложенный в шаблон ComboBox, ломал инстанциацию при первом показе панели
+             (краш «дочерний элемент уже имеет родителя Visual» в ContentPresenter при Measure). -->
+        <Style x:Key="ComboBoxToggleButtonStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="#0D1424" />
+            <Setter Property="BorderBrush" Value="#3B4B74" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                  Fill="#93A0BC" Data="M0,0 L9,0 L4.5,6 Z" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Явный шаблон выбранного элемента: без него ContentSite презентует сам ComboBoxItem,
+             который уже является визуальным потомком в попапе — отсюда и краш при Measure. -->
+        <DataTemplate x:Key="ComboBoxSelectionTemplate">
+            <TextBlock Text="{Binding}" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </DataTemplate>
+
         <!-- ===== v1.2.0.6: тёмные шаблоны контролов (стандартные WPF-выпадашки/слайдеры были белыми и ломали стиль) ===== -->
         <Style TargetType="ComboBox">
             <Setter Property="Background" Value="#0D1424" />
@@ -177,24 +203,15 @@
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
                             <ToggleButton x:Name="PART_Toggle" Focusable="False" ClickMode="Press"
+                                Style="{StaticResource ComboBoxToggleButtonStyle}"
                                 IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
-                                                  Fill="#93A0BC" Data="M0,0 L9,0 L4.5,6 Z" />
-                                        </Border>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
+                                BorderThickness="{TemplateBinding BorderThickness}" />
                             <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Margin="{TemplateBinding Padding}"
                                 HorizontalAlignment="Left" VerticalAlignment="Center"
                                 Content="{TemplateBinding SelectedItem}"
-                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplate="{StaticResource ComboBoxSelectionTemplate}"
                                 ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
                             <TextBox x:Name="PART_EditableTextBox" Margin="0,0,30,0" Visibility="Collapsed"
                                 Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"

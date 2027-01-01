@@ -4,6 +4,7 @@ using Android.Content.PM;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
+using Android.Runtime;
 using Android.Text;
 using Android.Views;
 using Android.Widget;
@@ -310,6 +311,15 @@ public class MainActivity : Activity
         }
     }
 
+    /// <summary>Кладёт текст в буфер обмена. В биндинге Mono.Android (API 36) метод
+    /// ClipboardManager.SetPrimaryClip недоступен компилятору — вызываем напрямую через JNI.</summary>
+    private static void SetClipboardText(global::Android.Content.ClipboardManager cm, string label, string text)
+    {
+        using var clip = ClipData.NewPlainText(label, text);
+        IntPtr mid = JNIEnv.GetMethodID(cm.Handle, "setPrimaryClip", "(Landroid/content/ClipData;)V");
+        JNIEnv.CallVoidMethod(cm.Handle, mid, new JValue(clip.Handle));
+    }
+
     private void OnCopyReportClicked()
     {
         try
@@ -317,7 +327,7 @@ public class MainActivity : Activity
             string tail = _crashTailCache ?? CrashLog.ReadTail(1600) ?? "(lockhunter-crash.txt не найден)";
             string report = $"LockHunter Android {CurrentVersion()}\n{DeviceDescription()}\n\n{tail}";
             var cm = GetSystemService(ClipboardService) as global::Android.Content.ClipboardManager;
-            cm?.SetPrimaryClip(ClipData.NewPlainText("LockHunter report", report));
+            if (cm != null) SetClipboardText(cm, "LockHunter report", report);
             SetStatus("Отчёт скопирован в буфер обмена — вставьте его в сообщение разработчику.");
         }
         catch (Exception ex)

@@ -52,7 +52,7 @@ public class LauncherActivity : Activity
         subParams.TopMargin = 10;
         sub.LayoutParameters = subParams;
 
-        var progress = new ProgressBar(this);
+        var progress = new Android.Widget.ProgressBar(this);
         var progressParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         progressParams.TopMargin = 36;
         progressParams.Gravity = GravityFlags.CenterHorizontal;

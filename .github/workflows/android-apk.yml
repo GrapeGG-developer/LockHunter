@@ -42,21 +42,33 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if ($env:ANDROID_KEYSTORE_B64) {
-            $ks = Join-Path $env:RUNNER_TEMP "release.keystore"
-            [IO.File]::WriteAllBytes($ks, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_B64))
-            dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -r android-arm64 -c Release -p:AndroidPackageFormat=apk -p:AndroidSupportedAbis=arm64-v8a -p:AndroidKeyStore=$ks -p:AndroidKeyAlias=$env:ANDROID_KEY_ALIAS -p:KeyStorePassword=$env:ANDROID_KEYSTORE_PASSWORD -p:AndroidKeyPassword=$env:ANDROID_KEYSTORE_PASSWORD
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } else {
-            Write-Host "Signing secret отсутствует — собираю Debug APK (подпись тестовая)"
-            dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -r android-arm64 -c Debug -p:AndroidPackageFormat=apk -p:AndroidSupportedAbis=arm64-v8a
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          # Публикуем Release APK без MSBuild-подписи: свойства AndroidKeyStore в этом SDK
+          # молча игнорируются (SDK подписывает Debug-ключом). Подписываем вручную apksigner'ом.
+          dotnet publish LockHunter.Mobile.csproj -f net10.0-android36.0 -r android-arm64 -c Release -p:AndroidPackageFormat=apk -p:AndroidSupportedAbis=arm64-v8a
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $env:ANDROID_KEYSTORE_B64) { Write-Host "Signing secret отсутствует — APK остаётся как собран"; exit 0 }
+          $bin = "src/LockHunter.Mobile/bin/Release/net10.0-android36.0/android-arm64"
+          $src = Get-ChildItem $bin -Filter *-unsigned.apk | Select-Object -First 1
+          if (-not $src) { $src = Get-ChildItem $bin -Filter *-Signed.apk | Select-Object -First 1 }
+          if (-not $src) { throw "APK для подписи не найден в $bin" }
+          $ks = Join-Path $env:RUNNER_TEMP "release.keystore"
+          [IO.File]::WriteAllBytes($ks, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_B64))
+          $bt = Join-Path $env:ANDROID_HOME "build-tools/36.0.0"
+          $aligned = $src.FullName -replace '-unsigned\.apk$', '-aligned.apk'
+          $signed = $src.FullName -replace '-(unsigned|Signed)\.apk$', '-signed.apk'
+          & "$bt/zipalign.exe" -f -p 4 $src.FullName $aligned
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$bt/apksigner.bat" sign --ks $ks --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias $env:ANDROID_KEY_ALIAS --key-pass env:ANDROID_KEYSTORE_PASSWORD --out $signed $aligned
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$bt/apksigner.bat" verify --print-certs $signed
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "APK подписан релизным ключом: $signed"
       - name: Prepare APK
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          $apk = Get-ChildItem -Recurse src/LockHunter.Mobile/bin -Filter *.apk | Where-Object { $_.Name -notmatch 'unsigned' } | Sort-Object Length -Descending | Select-Object -First 1
+          $apk = Get-ChildItem -Recurse src/LockHunter.Mobile/bin -Filter *-signed.apk | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $apk) { $apk = Get-ChildItem -Recurse src/LockHunter.Mobile/bin -Filter *.apk | Where-Object { $_.Name -notmatch 'unsigned|aligned' } | Sort-Object Length -Descending | Select-Object -First 1 }
           if (-not $apk) { throw 'APK not found' }
           Write-Host "APK: $($apk.FullName) ($([math]::Round($apk.Length/1MB,1)) MiB)"
           Copy-Item $apk.FullName "artifacts/LockHunter-${{ inputs.release_tag }}.apk"

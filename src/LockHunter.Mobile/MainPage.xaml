@@ -6,7 +6,7 @@
              BackgroundColor="#0B0E12">
     <ScrollView>
         <VerticalStackLayout x:Name="MainLayout" Padding="20" Spacing="10">
-            <Image Source="logo.png" HeightRequest="150" Aspect="AspectFill" />
+            <Image Source="logo.png" HeightRequest="140" Aspect="AspectFit" />
             <Label Text="Аварийная разблокировка ПК" FontSize="22" FontAttributes="Bold"
                    TextColor="{StaticResource Amber}" HorizontalTextAlignment="Center" />
             <Label Text="Привязка — ТОЛЬКО по QR-коду с экрана ПК (вкладка «Телефон и релей»)."

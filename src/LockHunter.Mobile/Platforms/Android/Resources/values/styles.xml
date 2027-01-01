@@ -1,8 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="lockhunter_bg">#0B0E12</color>
+    <color name="lockhunter_splash">#0B0E12</color>
+
+    <!-- Нативная тема экрана запуска (LauncherActivity, v1216): фирменный тёмный фон
+         и запрет принудительной тёмной темы (Xiaomi/HyperOS насильно затемняет окна
+         без этого флага — ещё один источник «чёрного экрана»). -->
+    <style name="LockHunterTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/lockhunter_bg</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/lockhunter_bg</item>
+        <item name="android:navigationBarColor">@color/lockhunter_bg</item>
+    </style>
+
     <style name="Maui.SplashTheme" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="android:windowSplashScreenBackground">@android:color/black</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenBackground">@color/lockhunter_splash</item>
+        <item name="android:windowBackground">@color/lockhunter_bg</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="Maui.MainTheme" parent="Maui.SplashTheme" />
 </resources>

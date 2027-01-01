@@ -10,8 +10,10 @@ namespace LockHunter.Mobile;
 [Activity(
     // v1210: без Maui.SplashTheme — на части устройств (Xiaomi/HyperOS, Android 16) системный
     // splash приводил к вечному чёрному первому кадру. Обычная тема MAUI стартует сразу в контент.
+    // v1216: MainLauncher убран — первым экраном теперь нативный LauncherActivity (без MAUI),
+    // который мгновенно рисуется и передаёт работу сюда.
     Theme = "@style/Maui.MainTheme",
-    MainLauncher = true,
+    MainLauncher = false,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode
         | ConfigChanges.ScreenLayout | ConfigChanges.KeyboardHidden | ConfigChanges.SmallestScreenSize
         | ConfigChanges.Density,

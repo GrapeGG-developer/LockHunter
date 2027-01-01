@@ -15,7 +15,7 @@ public static class LocalNotifier
 
     public static void ShowChallenge()
     {
-        var ctx = Microsoft.Maui.ApplicationModel.Platform.AppContext;
+        var ctx = global::Android.App.Application.Context;
         var nm = ctx.GetSystemService(Context.NotificationService) as NotificationManager;
         if (nm == null) return;
 

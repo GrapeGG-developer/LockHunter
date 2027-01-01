@@ -35,7 +35,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="12">
                     <TextBlock x:Name="SidebarStatusText" Text="—" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1216" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
+                    <TextBlock x:Name="VersionTextBlock" Text="LockHunter v1217" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <Border />
             </DockPanel>

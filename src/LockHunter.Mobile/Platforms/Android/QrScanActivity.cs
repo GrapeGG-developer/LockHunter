@@ -17,7 +17,7 @@ namespace LockHunter.Mobile.Platforms.Android;
 /// <summary>
 /// Экран сканирования QR привязки (v1208): чистый Android Camera2 + декодер ZXing core.
 /// ZXing.Net.Maui убран из приложения полностью: его UseBarcodeReader() при регистрации
-/// обработчиков в MauiProgram ронял старт на части устройств (чёрный экран до первого кадра).
+/// обработчиков камеры ронял старт на части устройств (чёрный экран до первого кадра).
 /// Этот экран создаётся только по кнопке «Сканировать» и не участвует в запуске приложения.
 /// Результат возвращается через статичный TaskCompletionSource.
 /// </summary>
@@ -40,16 +40,9 @@ public sealed class QrScanActivity : Activity, TextureView.ISurfaceTextureListen
     private int _decoded;
 
     /// <summary>Запустить экран сканирования; возвращает распознанный текст или null (отмена/ошибка).</summary>
-    public static Task<string?> ScanAsync()
+    public static Task<string?> ScanAsync(global::Android.App.Activity activity)
     {
         _tcs = new TaskCompletionSource<string?>();
-        var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity;
-        if (activity == null)
-        {
-            _tcs.TrySetResult(null);
-            return _tcs.Task;
-        }
-
         var intent = new Intent(activity, typeof(QrScanActivity));
         activity.StartActivity(intent);
         return _tcs.Task;

@@ -6,7 +6,7 @@ namespace LockHunter.Mobile.Platforms.Android;
 /// Краш-лог приложения (v1210 — усилен): пишет исключение во все доступные каталоги —
 /// внутренний (FilesDir), внешний app-specific (Android/data/com.lockhunter.app/files/,
 /// доступен пользователю через Файлы и Shizuku) и кэш. Раньше запись тихо не происходила,
-/// если Platform.AppContext оказывался null на раннем старте, — теперь есть фолбэки через
+/// если контекст приложения оказывался null на раннем старте, — теперь есть фолбэки через
 /// Application.Context и прямой путь в внешнее хранилище. Маркеры этапов показывают,
 /// на какой именно фазе стартует/умирает приложение.
 /// </summary>
@@ -55,7 +55,7 @@ public static class CrashLog
                 try { Write(e.Exception); } catch { }
             };
         }
-        catch { /* на части сборок событие может отсутствовать — остальные хендлеры в MauiProgram остаются */ }
+        catch { /* на части сборок событие может отсутствовать — остальные хендлеры уже зарегистрированы */ }
     }
 
     public static void Write(string text)
@@ -93,7 +93,7 @@ public static class CrashLog
         var dirs = new List<string?>();
         try
         {
-            var ctx = Microsoft.Maui.ApplicationModel.Platform.AppContext;
+            var ctx = global::Android.App.Application.Context;
             if (ctx != null)
             {
                 dirs.Add(ctx.FilesDir?.AbsolutePath);

@@ -13,14 +13,14 @@ namespace LockHunter.Mobile.Platforms.Android;
 public static class UpdateInstaller
 {
     public static string CacheApkPath(string version) =>
-        Path.Combine(Platform.AppContext.CacheDir!.AbsolutePath, $"update-{version}.apk");
+        Path.Combine(global::Android.App.Application.Context.CacheDir!.AbsolutePath, $"update-{version}.apk");
 
     /// <summary>Разрешено ли приложению просить установку пакетов (Android 8+).</summary>
     public static bool CanInstallPackages()
     {
         try
         {
-            var ctx = Platform.AppContext;
+            var ctx = global::Android.App.Application.Context;
             return Build.VERSION.SdkInt < BuildVersionCodes.O ||
                    ctx.PackageManager?.CanRequestPackageInstalls() == true;
         }
@@ -32,7 +32,7 @@ public static class UpdateInstaller
     {
         try
         {
-            var ctx = Platform.AppContext;
+            var ctx = global::Android.App.Application.Context;
             var intent = new Intent(Settings.ActionManageUnknownAppSources);
             intent.SetData(global::Android.Net.Uri.Parse("package:" + ctx.PackageName));
             intent.AddFlags(ActivityFlags.NewTask);
@@ -44,7 +44,7 @@ public static class UpdateInstaller
     /// <summary>Открыть системный установщик для скачанного APK.</summary>
     public static void OpenApk(string apkPath)
     {
-        var ctx = Platform.AppContext;
+        var ctx = global::Android.App.Application.Context;
         var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(ctx, ctx.PackageName + ".fileprovider", new Java.IO.File(apkPath));
         var intent = new Intent(Intent.ActionView);
         intent.SetDataAndType(uri, "application/vnd.android.package-archive");

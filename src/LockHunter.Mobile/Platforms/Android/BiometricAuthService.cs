@@ -1,3 +1,4 @@
+using Android.App;
 using Android.Content;
 using Android.Hardware.Biometrics;
 using LockHunter.Mobile.Services;
@@ -12,16 +13,15 @@ namespace LockHunter.Mobile.Platforms.Android;
 /// </summary>
 public sealed class BiometricAuthService : IBiometricAuth
 {
-    public Task<(bool Success, string Message)> AuthenticateAsync(string title, string subtitle)
+    public Task<(bool Success, string Message)> AuthenticateAsync(Activity activity, string title, string subtitle)
     {
         var tcs = new TaskCompletionSource<(bool, string)>();
 
-        MainThread.BeginInvokeOnMainThread(() =>
+        activity.RunOnUiThread(() =>
         {
             try
             {
-                var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity
-                    ?? Application.Context;
+                // v1217: без MAUI — Activity передаёт главный экран явно.
                 var manager = (BiometricManager?)activity.GetSystemService(Context.BiometricService);
                 // Биндинги Android 36: CanAuthenticate() возвращает nullable enum BiometricCode.
                 BiometricCode? can = manager?.CanAuthenticate();

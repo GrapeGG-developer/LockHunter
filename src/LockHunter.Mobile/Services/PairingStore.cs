@@ -1,44 +1,61 @@
 namespace LockHunter.Mobile.Services;
 
-/// <summary>Хранение привязки телефона (Preferences). Секрет пары — base64.</summary>
+/// <summary>
+/// Хранение привязки телефона. С v1217 — чистый Android без MAUI:
+/// SharedPreferences вместо MAUI Preferences (ключи и API сохранены,
+/// существующие привязки пользователей переживают переход).
+/// </summary>
 public static class PairingStore
 {
+    private static Android.Content.ISharedPreferences Prefs =>
+        global::Android.App.Application.Context.GetSharedPreferences("lockhunter", Android.Content.FileCreationMode.Private);
+
+    private static string GetStr(string key, string def) => Prefs.GetString(key, def) ?? def;
+    private static void SetStr(string key, string value) => Prefs.Edit().PutString(key, value).Apply();
+
     public static string RelayUrl
     {
-        get => Preferences.Get("lh_relayUrl", "http://localhost:8080");
-        set => Preferences.Set("lh_relayUrl", value);
+        get => GetStr("lh_relayUrl", "http://localhost:8080");
+        set => SetStr("lh_relayUrl", value);
     }
 
     public static string PairingId
     {
-        get => Preferences.Get("lh_pairingId", string.Empty);
-        set => Preferences.Set("lh_pairingId", value);
+        get => GetStr("lh_pairingId", string.Empty);
+        set => SetStr("lh_pairingId", value);
     }
 
     public static string PairingCode
     {
-        get => Preferences.Get("lh_pairingCode", string.Empty);
-        set => Preferences.Set("lh_pairingCode", value);
+        get => GetStr("lh_pairingCode", string.Empty);
+        set => SetStr("lh_pairingCode", value);
     }
 
     public static string SecretBase64
     {
-        get => Preferences.Get("lh_secret", string.Empty);
-        set => Preferences.Set("lh_secret", value);
+        get => GetStr("lh_secret", string.Empty);
+        set => SetStr("lh_secret", value);
     }
 
     public static string PhoneDeviceId
     {
         get
         {
-            string id = Preferences.Get("lh_phoneId", string.Empty);
+            string id = GetStr("lh_phoneId", string.Empty);
             if (string.IsNullOrEmpty(id))
             {
                 id = Guid.NewGuid().ToString("N");
-                Preferences.Set("lh_phoneId", id);
+                SetStr("lh_phoneId", id);
             }
             return id;
         }
+    }
+
+    /// <summary>Тики UTC последней проверки обновлений (тихая автопроверка — не чаще раза в сутки).</summary>
+    public static long LastUpdateCheckTicks
+    {
+        get => Prefs.GetLong("lh_lastupd", 0L);
+        set => Prefs.Edit().PutLong("lh_lastupd", value).Apply();
     }
 
     public static void Save(string relayUrl, string pairingId, string code, string secretBase64)

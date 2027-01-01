@@ -3,27 +3,26 @@
     <TargetFramework>net10.0-android36.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <RootNamespace>LockHunter.Mobile</RootNamespace>
-    <UseMaui>true</UseMaui>
-    <SingleProject>true</SingleProject>
+    <!-- v1217: ПОЛНОСТЬЮ нативное приложение без MAUI. Окно MAUI на части устройств
+         (Xiaomi/HyperOS, Android 16) показывало вечный чёрный экран до первого кадра
+         даже после нативного сплэша — главный экран переписан программными Android-вьюхами
+         (MainActivity), сервисы переиспользованы. -->
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationTitle>LockHunter</ApplicationTitle>
-    <ApplicationDisplayVersion>1216</ApplicationDisplayVersion>
-    <ApplicationVersion>15</ApplicationVersion>
+    <ApplicationDisplayVersion>1217</ApplicationDisplayVersion>
+    <ApplicationVersion>16</ApplicationVersion>
     <ApplicationId>com.lockhunter.app</ApplicationId>
     <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>
   <ItemGroup>
-    <MauiIcon Include="Resources\appicon.png" Color="#002518" />
-    <MauiImage Include="Resources\Images\logo.png" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0" />
     <!-- Только ядро ZXing (декодер QR в нативном экране сканирования). ZXing.Net.Maui убран:
          его UseBarcodeReader() инициализировал CameraX при старте и давал чёрный экран (v1208). -->
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <!-- FileProvider для установки скачанных обновлений (UpdateInstaller). -->
+    <PackageReference Include="AndroidX.Core" Version="1.17.0" />
     <ProjectReference Include="..\LockHunter.Core\LockHunter.Core.csproj" />
   </ItemGroup>
 </Project>

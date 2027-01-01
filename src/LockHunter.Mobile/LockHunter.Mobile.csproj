@@ -22,7 +22,7 @@
          его UseBarcodeReader() инициализировал CameraX при старте и давал чёрный экран (v1208). -->
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <!-- FileProvider для установки скачанных обновлений (UpdateInstaller). -->
-    <PackageReference Include="AndroidX.Core" Version="1.17.0" />
+    <PackageReference Include="Xamarin.AndroidX.Core" Version="1.17.0" />
     <ProjectReference Include="..\LockHunter.Core\LockHunter.Core.csproj" />
   </ItemGroup>
 </Project>

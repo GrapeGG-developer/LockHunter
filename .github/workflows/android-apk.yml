@@ -54,8 +54,9 @@ jobs:
           $ks = Join-Path $env:RUNNER_TEMP "release.keystore"
           [IO.File]::WriteAllBytes($ks, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_B64))
           $bt = Join-Path $env:ANDROID_HOME "build-tools/36.0.0"
-          $aligned = $src.FullName -replace '-unsigned\.apk$', '-aligned.apk'
-          $signed = $src.FullName -replace '-(unsigned|Signed)\.apk$', '-signed.apk'
+          $base = $src.FullName.Substring(0, $src.FullName.Length - 4)
+          $aligned = "$base-aligned.apk"
+          $signed = "$base-signed.apk"
           & "$bt/zipalign.exe" -f -p 4 $src.FullName $aligned
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$bt/apksigner.bat" sign --ks $ks --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias $env:ANDROID_KEY_ALIAS --key-pass env:ANDROID_KEYSTORE_PASSWORD --out $signed $aligned

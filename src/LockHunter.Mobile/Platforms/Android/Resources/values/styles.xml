@@ -13,10 +13,4 @@
         <item name="android:navigationBarColor">@color/lockhunter_bg</item>
     </style>
 
-    <style name="Maui.SplashTheme" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="android:windowSplashScreenBackground">@color/lockhunter_splash</item>
-        <item name="android:windowBackground">@color/lockhunter_bg</item>
-        <item name="android:forceDarkAllowed">false</item>
-    </style>
-    <style name="Maui.MainTheme" parent="Maui.SplashTheme" />
 </resources>

@@ -1,6 +1,7 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
@@ -75,7 +76,7 @@ public class MainActivity : Activity
             _relay.ChallengeReceived += _ => RunOnUiThread(() =>
             {
                 _challenge.Text = "ПК ждёт подтверждения! Нажмите кнопку ниже и приложите палец.";
-                _unlockBtn.Enabled = true;
+                SetUnlockEnabled(true);
                 _status.Text = "Challenge получен от релея.";
             });
 
@@ -117,6 +118,20 @@ public class MainActivity : Activity
 
         root.AddView(MakeLabel("Аварийная разблокировка ПК", 22, ColAmber, bold: true, center: true, topDp: 6));
         root.AddView(MakeLabel("Привязка — ТОЛЬКО по QR-коду с экрана ПК (вкладка «Телефон и релей»).", 14, ColMuted, center: true));
+
+        // v1218: статус и кнопка разблокировки — вверху, всегда на экране.
+        // В v1217 статус был ниже области прокрутки, а у кнопок не было ripple-обратной
+        // связи (плоский GradientDrawable) — нажатия выглядели как «кнопки не работают».
+        _status = MakeLabel("", 14, ColText, bold: true, topDp: 14);
+        root.AddView(_status);
+
+        _challenge = MakeLabel("", 15, ColCyan, bold: true);
+        root.AddView(_challenge);
+
+        _unlockBtn = MakeButton("Разблокировать ПК по отпечатку пальца", primary: true);
+        _unlockBtn.Click += (_, _) => OnUnlockClicked();
+        SetUnlockEnabled(false);
+        root.AddView(_unlockBtn);
 
         var scanBtn = MakeButton("📷 Сканировать QR привязки", primary: true);
         scanBtn.Click += (_, _) => OnScanClicked();
@@ -166,17 +181,6 @@ public class MainActivity : Activity
         sendBtn.Click += (_, _) => OnSendReportClicked();
         root.AddView(sendBtn);
 
-        _status = MakeLabel("", 14, ColMuted, topDp: 12);
-        root.AddView(_status);
-
-        _challenge = MakeLabel("", 15, ColCyan, bold: true);
-        root.AddView(_challenge);
-
-        _unlockBtn = MakeButton("Разблокировать ПК по отпечатку пальца", primary: true);
-        _unlockBtn.Enabled = false;
-        _unlockBtn.Click += (_, _) => OnUnlockClicked();
-        root.AddView(_unlockBtn);
-
         root.AddView(MakeLabel("Отпечаток подтверждает именно этот телефон: ПК разблокируется только после успешного сканирования и совпадения challenge. Когда ПК заблокируется, придёт уведомление — не отключайте уведомления для LockHunter и разрешите приложению работу в фоне (настройки батареи).", 12, ColMuted, topDp: 12));
 
         var scroll = new ScrollView(this);
@@ -209,7 +213,12 @@ public class MainActivity : Activity
             Text = text,
             TextSize = 16,
         };
-        b.Background = RoundRect(primary ? ColAmber : ColPanel, 10);
+        // RippleDrawable: видимая отдача при нажатии (плоский GradientDrawable её убивал).
+        var content = RoundRect(primary ? ColAmber : ColPanel, 10);
+        var mask = RoundRect(Color.White, 10);
+        var rippleColor = primary ? Color.Argb(110, 0, 0, 0) : Color.Argb(70, 255, 255, 255);
+        b.Background = new RippleDrawable(ColorStateList.ValueOf(rippleColor), content, mask);
+        b.Enabled = true;
         b.SetTextColor(primary ? ColDarkOnAmber : ColText);
         if (primary) b.Typeface = Typeface.DefaultBold;
         b.SetPadding((int)Dp(14), (int)Dp(12), (int)Dp(14), (int)Dp(12));
@@ -220,6 +229,21 @@ public class MainActivity : Activity
     }
 
     private void SetStatus(string text) => RunOnUiThread(() => _status.Text = text);
+
+    /// <summary>Вкл/выкл кнопки отпечатка + визуальное затемнение неактивной кнопки.</summary>
+    private void SetUnlockEnabled(bool enabled)
+    {
+        _unlockBtn.Enabled = enabled;
+        _unlockBtn.Alpha = enabled ? 1f : 0.45f;
+    }
+
+    /// <summary>Всплывающее подтверждение действия (видно даже если статус вне экрана прокрутки).</summary>
+    private void ShowToast(string text) =>
+        RunOnUiThread(() =>
+        {
+            try { Toast.MakeText(this, new Java.Lang.String(text), ToastLength.Short)?.Show(); }
+            catch { /* тост не критичен */ }
+        });
 
     private string CurrentVersion()
     {
@@ -233,6 +257,7 @@ public class MainActivity : Activity
 
     private async Task AutoConnectAsync()
     {
+        await Task.Yield(); // первый кадр — сразу; файловое IO диагностики не блокирует UI
         RefreshDiagLabel();
         try { CrashLog.WriteInfo("MainActivity(native) UI built, autostart"); } catch { }
         try
@@ -329,6 +354,7 @@ public class MainActivity : Activity
             var cm = GetSystemService(ClipboardService) as global::Android.Content.ClipboardManager;
             if (cm != null) SetClipboardText(cm, "LockHunter report", report);
             SetStatus("Отчёт скопирован в буфер обмена — вставьте его в сообщение разработчику.");
+            ShowToast("Отчёт скопирован в буфер обмена");
         }
         catch (Exception ex)
         {
@@ -412,6 +438,7 @@ public class MainActivity : Activity
             if (string.IsNullOrWhiteSpace(text))
             {
                 SetStatus("Буфер обмена пуст. Скопируйте строку привязки lockhunter://… и нажмите кнопку ещё раз.");
+                ShowToast("Буфер обмена пуст — скопируйте строку привязки на ПК");
                 return;
             }
             await HandlePairingTextAsync(text);
@@ -428,6 +455,7 @@ public class MainActivity : Activity
                 out string pairingId, out string code, out string secret, out string relayUrl))
         {
             SetStatus("Это не QR привязки LockHunter. Отсканируйте код на экране ПК (вкладка «Телефон и релей»).");
+            ShowToast("Это не QR привязки LockHunter");
             return;
         }
 
@@ -439,6 +467,7 @@ public class MainActivity : Activity
         {
             await ConnectInternalAsync(url, pairingId, secret);
             SetStatus("Привязано и подключено. Если ПК заблокируется — придёт уведомление.");
+            ShowToast("Привязано и подключено к релею");
         }
         catch (Exception ex)
         {
@@ -500,6 +529,7 @@ public class MainActivity : Activity
         if (string.IsNullOrEmpty(pid) || string.IsNullOrEmpty(secret))
         {
             SetStatus("Нет привязки. Сначала отсканируйте QR на экране ПК.");
+            ShowToast("Нет привязки — отсканируйте QR на экране ПК");
             return;
         }
         string url = _relayUrl.Text?.Trim() ?? string.Empty;
@@ -536,7 +566,7 @@ public class MainActivity : Activity
             RunOnUiThread(() =>
             {
                 _challenge.Text = "Отпечаток подтверждён, ответ отправлен ПК.";
-                _unlockBtn.Enabled = false;
+                SetUnlockEnabled(false);
             });
         }
         catch (Exception ex)

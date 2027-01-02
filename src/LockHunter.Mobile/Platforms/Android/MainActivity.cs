@@ -1,7 +1,6 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
-using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
@@ -217,7 +216,7 @@ public class MainActivity : Activity
         var content = RoundRect(primary ? ColAmber : ColPanel, 10);
         var mask = RoundRect(Color.White, 10);
         var rippleColor = primary ? Color.Argb(110, 0, 0, 0) : Color.Argb(70, 255, 255, 255);
-        b.Background = new RippleDrawable(ColorStateList.ValueOf(rippleColor), content, mask);
+        b.Background = new RippleDrawable(Android.Content.Res.ColorStateList.ValueOf(rippleColor), content, mask);
         b.Enabled = true;
         b.SetTextColor(primary ? ColDarkOnAmber : ColText);
         if (primary) b.Typeface = Typeface.DefaultBold;
